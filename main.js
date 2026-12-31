@@ -66,7 +66,10 @@
   function showGameOver(reason = 'Pesawat hancur!') {
     playing = false; paused = false; dying = false; gameOver = true;
     player.visible = false; jetShadow.visible = false;
-    btnPause.textContent = 'PAUSE';
+      function showGameOver(reason = 'Pesawat hancur!') {
+    playing = false; paused = false; dying = false; gameOver = true;
+    player.visible = false; jetShadow.visible = false;
+    if (btnPause) btnPause.textContent = 'PAUSE';
     if (score > bestScore) { bestScore = score; localStorage.setItem('skystrike_best', String(bestScore)); }
     ovTitle.textContent = 'MISI SELESAI';
     ovMsg.innerHTML = `${reason} Skor akhir: <b>${score}</b> (Wave ${wave}). Rekor terbaik: <b>${bestScore}</b>.`;
@@ -78,7 +81,7 @@
   function togglePause() {
     if (!playing || gameOver) return;
     paused = !paused;
-    btnPause.textContent = paused ? 'LANJUT' : 'PAUSE';
+    if (btnPause) btnPause.textContent = paused ? 'LANJUT' : 'PAUSE';
     if (paused) {
       SkySound.updateEngine(1.0, false);
       ovTitle.textContent = 'JEDA';
@@ -102,7 +105,7 @@
     lockTarget = null; lockCharge = 0;
     offsetX = 0; offsetY = 4; spawnCd = 0.8;
     player.visible = true; jetShadow.visible = true;
-    btnPause.textContent = 'PAUSE';
+    if (btnPause) btnPause.textContent = 'PAUSE';
     enemies.forEach(e => scene.remove(e.mesh)); enemies.length = 0;
     bullets.forEach(b => scene.remove(b.mesh)); bullets.length = 0;
     missiles.forEach(m => scene.remove(m.mesh)); missiles.length = 0;
@@ -117,8 +120,11 @@
 
   btnStart.addEventListener('click', startGame);
   btnStart.addEventListener('touchstart', e => { e.preventDefault(); startGame(); }, { passive: false });
-  btnPause.addEventListener('click', togglePause);
-  btnPause.addEventListener('touchstart', e => { e.preventDefault(); togglePause(); }, { passive: false });
+  if (btnPause) {
+    btnPause.addEventListener('click', togglePause);
+    btnPause.addEventListener('touchstart', e => { e.preventDefault(); togglePause(); }, { passive: false });
+  }
+
 
   // Joystick
   const joy = document.getElementById('joy'), knob = document.getElementById('knob');
