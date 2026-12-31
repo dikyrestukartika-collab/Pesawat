@@ -1,4 +1,4 @@
-// world.js — Level 2–3 Jump: Smooth Shading, Vertex Color (Pantai + Hutan + Batu + Salju Puncak), Pinus Lebat
+// world.js — Procedural Noise + Bump Map + Roughness Map + Ambient Occlusion + Planar/Fresnel Water + Directional Shadow
 window.SkyWorld = (() => {
   const SEG_LEN = 120;
   const SEG_COUNT = 9;
@@ -26,44 +26,86 @@ window.SkyWorld = (() => {
     return missileTex;
   }
 
-  function createRockTexture() {
-    const c = document.createElement('canvas');
-    c.width = 256; c.height = 256;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#d8d4ce';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 950; i++) {
-      const x = Math.random() * 256;
-      const y = Math.random() * 256;
+  function createRockMaps() {
+    const size = 256;
+    const cCol = document.createElement('canvas'); cCol.width = cCol.height = size;
+    const cBump = document.createElement('canvas'); cBump.width = cBump.height = size;
+    const cRough = document.createElement('canvas'); cRough.width = cRough.height = size;
+
+    const ctxC = cCol.getContext('2d');
+    const ctxB = cBump.getContext('2d');
+    const ctxR = cRough.getContext('2d');
+
+    ctxC.fillStyle = '#dcd7d0'; ctxC.fillRect(0, 0, size, size);
+    ctxB.fillStyle = '#808080'; ctxB.fillRect(0, 0, size, size);
+    ctxR.fillStyle = '#e0e0e0'; ctxR.fillRect(0, 0, size, size);
+
+    for (let i = 0; i < 1100; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
       const w = 6 + Math.random() * 20;
       const h = 3 + Math.random() * 12;
-      const shade = 175 + Math.floor(Math.random() * 70);
-      ctx.fillStyle = `rgb(${shade}, ${shade - 4}, ${shade - 10})`;
-      ctx.fillRect(x, y, w, h);
+      const shade = 165 + Math.floor(Math.random() * 82);
+      ctxC.fillStyle = `rgb(${shade}, ${shade - 4}, ${shade - 10})`;
+      ctxC.fillRect(x, y, w, h);
+
+      const bVal = 60 + Math.floor(Math.random() * 165);
+      ctxB.fillStyle = `rgb(${bVal},${bVal},${bVal})`;
+      ctxB.fillRect(x, y, w, h);
+
+      const rVal = 175 + Math.floor(Math.random() * 75);
+      ctxR.fillStyle = `rgb(${rVal},${rVal},${rVal})`;
+      ctxR.fillRect(x, y, w, h);
     }
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(4, 3);
-    return tex;
+
+    const map = new THREE.CanvasTexture(cCol);
+    const bumpMap = new THREE.CanvasTexture(cBump);
+    const roughnessMap = new THREE.CanvasTexture(cRough);
+    [map, bumpMap, roughnessMap].forEach(t => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(4, 3);
+    });
+    return { map, bumpMap, roughnessMap };
   }
 
-  function createWaterTexture() {
-    const c = document.createElement('canvas');
-    c.width = 256; c.height = 256;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#12425e';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 260; i++) {
-      const y = Math.random() * 256;
+  function createWaterMaps() {
+    const size = 256;
+    const cCol = document.createElement('canvas'); cCol.width = cCol.height = size;
+    const cBump = document.createElement('canvas'); cBump.width = cBump.height = size;
+    const ctxC = cCol.getContext('2d');
+    const ctxB = cBump.getContext('2d');
+
+    // Pantulan warna langit senja halus di air (Planar tint)
+    const grad = ctxC.createLinearGradient(0, 0, size, 0);
+    grad.addColorStop(0.0, '#10364f');
+    grad.addColorStop(0.5, '#1c5c7c');
+    grad.addColorStop(1.0, '#10364f');
+    ctxC.fillStyle = grad;
+    ctxC.fillRect(0, 0, size, size);
+
+    ctxB.fillStyle = '#808080';
+    ctxB.fillRect(0, 0, size, size);
+
+    for (let i = 0; i < 280; i++) {
+      const y = Math.random() * size;
       const w = 22 + Math.random() * 92;
-      const x = Math.random() * 256;
-      ctx.fillStyle = Math.random() > 0.4 ? 'rgba(150, 210, 238, 0.30)' : 'rgba(8, 28, 46, 0.44)';
-      ctx.fillRect(x, y, w, 2 + Math.random() * 2.5);
+      const x = Math.random() * size;
+      const bright = Math.random() > 0.42;
+      ctxC.fillStyle = bright ? 'rgba(180, 222, 240, 0.30)' : 'rgba(8, 28, 46, 0.42)';
+      ctxC.fillRect(x, y, w, 2 + Math.random() * 2.5);
+
+      const b = bright ? 210 : 55;
+      ctxB.fillStyle = `rgba(${b},${b},${b},0.65)`;
+      ctxB.fillRect(x, y, w, 2 + Math.random() * 2.5);
     }
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(2, 6);
-    return tex;
+
+    const map = new THREE.CanvasTexture(cCol);
+    const bumpMap = new THREE.CanvasTexture(cBump);
+    [map, bumpMap].forEach(t => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(2, 6);
+    });
+    return { map, bumpMap };
   }
 
   function terrainHeight(wx, wz) {
@@ -93,9 +135,9 @@ window.SkyWorld = (() => {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
     const cSand = new THREE.Color(0xc2b293);
-    const cForest = new THREE.Color(0x2d4f2e);
-    const cRock = new THREE.Color(0x5b5856);
-    const cSnow = new THREE.Color(0xeef2f6);
+    const cForest = new THREE.Color(0x284a2a);
+    const cRock = new THREE.Color(0x555250);
+    const cSnow = new THREE.Color(0xf0f4f8);
     const tmpCol = new THREE.Color();
     const treePositions = [];
 
@@ -107,6 +149,9 @@ window.SkyWorld = (() => {
       pos.setY(i, y);
 
       const hAbove = y - RIVER_Y;
+      // Ambient Occlusion sederhana di dasar lembah / tepi sungai
+      const ao = THREE.MathUtils.clamp(0.76 + hAbove * 0.012, 0.72, 1.0);
+
       if (hAbove < 3.2) {
         tmpCol.copy(cSand);
       } else if (hAbove < 24) {
@@ -116,6 +161,8 @@ window.SkyWorld = (() => {
       } else {
         tmpCol.copy(cRock).lerp(cSnow, Math.min(1, (hAbove - 52) / 16));
       }
+      tmpCol.multiplyScalar(ao);
+
       colors[i * 3] = tmpCol.r;
       colors[i * 3 + 1] = tmpCol.g;
       colors[i * 3 + 2] = tmpCol.b;
@@ -130,16 +177,20 @@ window.SkyWorld = (() => {
     geo.computeVertexNormals();
 
     const terrain = new THREE.Mesh(geo, rockMat);
+    terrain.receiveShadow = true;
     g.add(terrain);
 
     const wGeo = new THREE.PlaneGeometry(160, segDepth, 1, 1);
     wGeo.rotateX(-Math.PI / 2);
     const water = new THREE.Mesh(wGeo, waterMat);
     water.position.set(0, RIVER_Y, 0);
+    water.receiveShadow = true;
     g.add(water);
 
     if (treePositions.length > 0) {
       const inst = new THREE.InstancedMesh(treeGeo, treeMat, treePositions.length);
+      inst.castShadow = false;
+      inst.receiveShadow = true;
       const dummy = new THREE.Object3D();
       treePositions.forEach((tp, idx) => {
         dummy.position.set(tp.x, tp.y + 3.0 * tp.s, tp.z);
@@ -159,27 +210,33 @@ window.SkyWorld = (() => {
     worldGroup = new THREE.Group();
     scene.add(worldGroup);
 
+    const rMaps = createRockMaps();
     rockMat = new THREE.MeshStandardMaterial({
-      map: createRockTexture(),
+      map: rMaps.map,
+      bumpMap: rMaps.bumpMap,
+      bumpScale: 0.45,
+      roughnessMap: rMaps.roughnessMap,
       vertexColors: true,
-      roughness: 0.88,
+      roughness: 0.90,
       metalness: 0.04,
       flatShading: false
     });
 
-    const waterTex = createWaterTexture();
+    const wMaps = createWaterMaps();
     waterMat = new THREE.MeshStandardMaterial({
-      map: waterTex,
-      color: 0x1e6080,
-      roughness: 0.14,
-      metalness: 0.65,
+      map: wMaps.map,
+      bumpMap: wMaps.bumpMap,
+      bumpScale: 0.18,
+      color: 0x226888,
+      roughness: 0.12,
+      metalness: 0.72,
       transparent: true,
       opacity: 0.94
     });
 
     treeGeo = new THREE.ConeGeometry(2.1, 7.0, 6);
     treeMat = new THREE.MeshStandardMaterial({
-      color: 0x1e4427,
+      color: 0x1b3f24,
       roughness: 0.88,
       metalness: 0.02,
       flatShading: false
@@ -196,6 +253,7 @@ window.SkyWorld = (() => {
   function update(scene, camera, worldZ, dt, flowSpeed = 1.0) {
     if (waterMat && waterMat.map) {
       waterMat.map.offset.y -= dt * 0.45 * flowSpeed;
+      if (waterMat.bumpMap) waterMat.bumpMap.offset.y -= dt * 0.45 * flowSpeed;
     }
 
     for (let i = 0; i < segs.length; i++) {

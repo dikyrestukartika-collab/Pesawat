@@ -1,4 +1,5 @@
-// pipeline.js — Level 3–4 Jump: Pendar Matahari & Awan Tebal Tepat di Depan Kamera (Z-)
+// pipeline.js — Full Shader/Rendering Suite (HP Optimized):
+// ACES Tone Mapping + Directional Shadow + Sky Dome (Awan SSS di posisi kamera portrait) + Distance Fog
 window.SkyPipeline = (() => {
   const RES_HEIGHTS = { '360p': 360, '480p': 480, '720p': 720, '1080p': 1080 };
 
@@ -43,7 +44,7 @@ window.SkyPipeline = (() => {
     const s = settings || loadSettings();
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.outputEncoding = THREE.sRGBEncoding;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = 1.04;
     applyShadow(renderer, s.shadow);
     applyResolution(renderer, s.res);
   }
@@ -51,7 +52,7 @@ window.SkyPipeline = (() => {
   function applyAll(renderer, scene, settings) {
     setupRenderer(renderer, settings);
     if (scene && scene.fog) {
-      scene.fog.density = settings.preset === 'RINGAN' ? 0.0014 : 0.00105;
+      scene.fog.density = settings.preset === 'RINGAN' ? 0.00145 : 0.00105;
     }
     if (settings.particles === 'Mati') return 0.0;
     if (settings.particles === 'Hemat') return 0.45;
@@ -63,23 +64,23 @@ window.SkyPipeline = (() => {
     c.width = 1024; c.height = 512;
     const ctx = c.getContext('2d');
 
-    // Gradasi langit senja dramatis
+    // Langit senja bergradasi (biru gelap di puncak -> hangat emas di horizon)
     const grad = ctx.createLinearGradient(0, 0, 0, 512);
-    grad.addColorStop(0.0, '#122640');
-    grad.addColorStop(0.28, '#2f5280');
-    grad.addColorStop(0.46, '#848ca0');
-    grad.addColorStop(0.58, '#e3be92');
-    grad.addColorStop(0.68, '#ffda9e');
-    grad.addColorStop(1.0, '#2a3846');
+    grad.addColorStop(0.0, '#122642');
+    grad.addColorStop(0.24, '#2c4f7d');
+    grad.addColorStop(0.42, '#7d889e');
+    grad.addColorStop(0.55, '#dfb88d');
+    grad.addColorStop(0.65, '#ffd79a');
+    grad.addColorStop(1.0, '#243240');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1024, 512);
 
-    // Gambar pendar matahari di tengah-bawah horizon (x = 256 -> menghadap depan setelah diputar)
+    // Pendar matahari rendah (Subsurface glow di cakrawala depan)
     const drawSun = (sx) => {
-      const sunGrad = ctx.createRadialGradient(sx, 275, 10, sx, 275, 220);
+      const sunGrad = ctx.createRadialGradient(sx, 220, 10, sx, 220, 230);
       sunGrad.addColorStop(0.0, 'rgba(255, 252, 235, 0.98)');
-      sunGrad.addColorStop(0.14, 'rgba(255, 215, 130, 0.65)');
-      sunGrad.addColorStop(0.45, 'rgba(245, 175, 100, 0.22)');
+      sunGrad.addColorStop(0.14, 'rgba(255, 215, 130, 0.68)');
+      sunGrad.addColorStop(0.48, 'rgba(245, 175, 100, 0.24)');
       sunGrad.addColorStop(1.0, 'rgba(245, 175, 100, 0.0)');
       ctx.fillStyle = sunGrad;
       ctx.fillRect(0, 0, 1024, 512);
@@ -87,27 +88,30 @@ window.SkyPipeline = (() => {
     drawSun(256);
     drawSun(768);
 
-    // Awan tebal berlayer di atas cakrawala
+    // Awan tebal ber-SSS (Subsurface Scattering: bawah gelap, pinggir atas terang emas)
+    // Ditaruh di y: 80–205 agar langsung kelihatan di frame atas kamera HP portrait
     const drawCloudCluster = (cx, cy, scale) => {
-      const puffs = 8;
+      const puffs = 9;
       for (let i = 0; i < puffs; i++) {
         const ox = (i - (puffs - 1) / 2) * 26 * scale + (Math.random() - 0.5) * 16 * scale;
         const oy = (Math.random() - 0.5) * 14 * scale;
         const r = (22 + Math.random() * 20) * scale;
-        ctx.fillStyle = 'rgba(70, 74, 96, 0.48)';
+        // Ambient Occlusion / bayangan bawah awan
+        ctx.fillStyle = 'rgba(58, 62, 86, 0.52)';
         ctx.beginPath();
-        ctx.arc(cx + ox, cy + oy + 9 * scale, r * 0.95, 0, Math.PI * 2);
+        ctx.arc(cx + ox, cy + oy + 10 * scale, r * 0.96, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = 'rgba(255, 246, 230, 0.68)';
+        // SSS rim terang keemasan di atas
+        ctx.fillStyle = 'rgba(255, 245, 225, 0.72)';
         ctx.beginPath();
         ctx.arc(cx + ox, cy + oy, r, 0, Math.PI * 2);
         ctx.fill();
       }
     };
 
-    for (let i = 0; i < 20; i++) {
-      const cx = (i / 20) * 1024 + (Math.random() - 0.5) * 40;
-      const cy = 125 + Math.random() * 95;
+    for (let i = 0; i < 22; i++) {
+      const cx = (i / 22) * 1024 + (Math.random() - 0.5) * 35;
+      const cy = 85 + Math.random() * 115;
       drawCloudCluster(cx, cy, 0.72 + Math.random() * 0.85);
     }
 
@@ -127,15 +131,26 @@ window.SkyPipeline = (() => {
       fog: false
     });
     const skyDome = new THREE.Mesh(skyGeo, skyMat);
-    // Putar supaya matahari & awan langsung menghadap ke depan (sumbu -Z)
     skyDome.rotation.y = Math.PI * 0.5;
     scene.add(skyDome);
 
-    const hemi = new THREE.HemisphereLight(0x9bc4f0, 0x201a16, 0.48);
+    const hemi = new THREE.HemisphereLight(0x9bc4f0, 0x1e1814, 0.48);
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xffcf94, 1.4);
-    sun.position.set(110, 58, -280);
+    // Directional Shadow Light dari matahari rendah depan
+    const sun = new THREE.DirectionalLight(0xffcf94, 1.45);
+    sun.position.set(110, 62, -280);
+    sun.castShadow = true;
+    sun.shadow.mapSize.width = 512;
+    sun.shadow.mapSize.height = 512;
+    sun.shadow.camera.near = 20;
+    sun.shadow.camera.far = 520;
+    const d = 140;
+    sun.shadow.camera.left = -d;
+    sun.shadow.camera.right = d;
+    sun.shadow.camera.top = d;
+    sun.shadow.camera.bottom = -d;
+    sun.shadow.bias = -0.0015;
     scene.add(sun);
 
     return { hemi, sun, skyDome };
