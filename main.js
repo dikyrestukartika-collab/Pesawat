@@ -29,7 +29,8 @@
   let playing = false, paused = false, dying = false, gameOver = false;
   let score = 0, wave = 1, armor = 100, flares = 5, flareTimer = 0;
   let bestScore = parseInt(localStorage.getItem('skystrike_best') || '0', 10);
-  document.getElementById('best-val').textContent = bestScore;
+  const bestEl = document.getElementById('best-val');
+  if (bestEl) bestEl.textContent = bestScore;
 
   let worldZ = 0, offsetX = 0, offsetY = 4, shake = 0;
   let fireCd = 0, spawnCd = 0, beepCd = 0, lowArmorCd = 0;
@@ -64,9 +65,6 @@
   }
 
   function showGameOver(reason = 'Pesawat hancur!') {
-    playing = false; paused = false; dying = false; gameOver = true;
-    player.visible = false; jetShadow.visible = false;
-      function showGameOver(reason = 'Pesawat hancur!') {
     playing = false; paused = false; dying = false; gameOver = true;
     player.visible = false; jetShadow.visible = false;
     if (btnPause) btnPause.textContent = 'PAUSE';
@@ -124,7 +122,6 @@
     btnPause.addEventListener('click', togglePause);
     btnPause.addEventListener('touchstart', e => { e.preventDefault(); togglePause(); }, { passive: false });
   }
-
 
   // Joystick
   const joy = document.getElementById('joy'), knob = document.getElementById('knob');

@@ -126,7 +126,7 @@
     border: 3px solid rgba(255,255,255,0.78);
   }
 
-  /* OVERLAY START & GAME OVER (Z-INDEX TINGGI AGAR PASTI MUNCUL DI ATAS SEMUA LAYER) */
+  /* OVERLAY START, PAUSE & GAME OVER */
   #overlay {
     position: fixed; inset: 0; z-index: 999;
     background: linear-gradient(180deg, rgba(8,16,28,0.72), rgba(6,12,22,0.95));
@@ -164,6 +164,7 @@
       <div class="score-item"><span>FPS</span><strong id="fps-val">60</strong></div>
     </div>
     <div class="top-btns">
+      <button class="pill" id="btn-pause">PAUSE</button>
       <button class="pill" id="btn-gfx">GFX: NORMAL</button>
       <button class="pill" id="btn-sfx">SFX: ON</button>
     </div>
@@ -207,8 +208,4 @@
 <script src="world.js"></script>
 <script src="main.js"></script>
 </body>
-  <script>
-window.onerror = (m, s, l) => alert('ERROR: ' + m + ' (' + s + ':' + l + ')');
-</script>
-
 </html>
