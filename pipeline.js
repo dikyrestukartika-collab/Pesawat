@@ -1,49 +1,79 @@
-// pipeline.js — Render Pipeline, Atmospheric Scattering & Tone Mapping (Level 3–6)
+// pipeline.js — Render Pipeline Stabil (Default NORMAL, Anti Overexposure, Resolusi 360p–1080p, Bayangan)
 window.SkyPipeline = (() => {
-  function setupRenderer(renderer, mode = 'ULTRA') {
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.outputEncoding = THREE.sRGBEncoding;
-    applyMode(renderer, null, mode);
+  const RES_HEIGHTS = { '360p': 360, '480p': 480, '720p': 720, '1080p': 1080 };
+
+  function loadSettings() {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('skystrike_gfx') || '{}'); } catch (e) {}
+    return {
+      preset: saved.preset || 'NORMAL',
+      res: saved.res || '720p',
+      shadow: saved.shadow || 'Hemat',       // Mati | Hemat | Normal
+      particles: saved.particles || 'Normal', // Mati | Hemat | Normal
+      aa: typeof saved.aa === 'boolean' ? saved.aa : true
+    };
   }
 
-  function applyMode(renderer, scene, mode = 'ULTRA') {
-    const dpr = window.devicePixelRatio || 1;
-    if (mode === 'RINGAN') {
-      renderer.setPixelRatio(0.85);
-      renderer.toneMappingExposure = 1.12;
-      if (scene && scene.fog) scene.fog.density = 0.0023;
-      return 0.55;
-    } else if (mode === 'NORMAL') {
-      renderer.setPixelRatio(Math.min(dpr, 1.35));
-      renderer.toneMappingExposure = 1.18;
-      if (scene && scene.fog) scene.fog.density = 0.00168;
-      return 1.0;
+  function saveSettings(s) {
+    try { localStorage.setItem('skystrike_gfx', JSON.stringify(s)); } catch (e) {}
+  }
+
+  function applyResolution(renderer, resKey) {
+    const targetH = RES_HEIGHTS[resKey] || 720;
+    const winW = window.innerWidth || 360;
+    const winH = window.innerHeight || 640;
+    // Hitung pixel ratio agar tinggi buffer mendekati targetH tanpa buram berlebihan
+    const ratio = Math.max(0.5, Math.min(2.0, targetH / Math.max(1, winH)));
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(winW, winH, false);
+  }
+
+  function applyShadow(renderer, shadowMode) {
+    if (shadowMode === 'Mati') {
+      renderer.shadowMap.enabled = false;
+    } else if (shadowMode === 'Hemat') {
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.BasicShadowMap;
     } else {
-      // ULTRA — Level 6 look
-      renderer.setPixelRatio(Math.min(dpr, 1.75));
-      renderer.toneMappingExposure = 1.24;
-      if (scene && scene.fog) scene.fog.density = 0.00142;
-      return 1.35;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     }
   }
 
-  function setupAtmosphere(scene) {
-    // Atmospheric scattering hangat seperti referensi Level 3–6
-    scene.fog = new THREE.FogExp2(0xd8a882, 0.00142);
+  function setupRenderer(renderer, settings) {
+    const s = settings || loadSettings();
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    // Exposure diturunkan supaya tidak silau/putih
+    renderer.toneMappingExposure = 0.92;
+    applyShadow(renderer, s.shadow);
+    applyResolution(renderer, s.res);
+  }
 
-    const hemi = new THREE.HemisphereLight(0xffe6cc, 0x3b4d5e, 1.05);
+  function applyAll(renderer, scene, settings) {
+    setupRenderer(renderer, settings);
+    if (scene && scene.fog) {
+      scene.fog.density = settings.preset === 'RINGAN' ? 0.0020 : 0.0014;
+    }
+    if (settings.particles === 'Mati') return 0.0;
+    if (settings.particles === 'Hemat') return 0.45;
+    return 0.95;
+  }
+
+  function setupAtmosphere(scene) {
+    // Fog hangat natural, tidak terlalu pekat putih
+    scene.fog = new THREE.FogExp2(0xc9b09a, 0.0014);
+
+    // Lampu lembut agar tidak bentrok/dobel dengan lampu dari world.js
+    const hemi = new THREE.HemisphereLight(0xdceeff, 0x3b4852, 0.45);
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xffdfb0, 1.85);
+    const sun = new THREE.DirectionalLight(0xffe5c4, 0.85);
     sun.position.set(120, 140, -180);
     scene.add(sun);
 
-    const rim = new THREE.DirectionalLight(0x7cc8ff, 0.65);
-    rim.position.set(-90, 40, 120);
-    scene.add(rim);
-
-    return { hemi, sun, rim };
+    return { hemi, sun };
   }
 
-  return { setupRenderer, applyMode, setupAtmosphere };
+  return { loadSettings, saveSettings, setupRenderer, applyResolution, applyShadow, applyAll, setupAtmosphere };
 })();

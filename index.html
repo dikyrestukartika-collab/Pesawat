@@ -3,106 +3,67 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>SkyStrike 3D — Level 6 Upgrade</title>
+<title>SkyStrike 3D</title>
 <style>
   :root {
     --cyan: #38e8ff;
     --warn: #ff4d4d;
     --gold: #ffd166;
-    --bg: rgba(8, 18, 30, 0.72);
+    --bg: rgba(8, 18, 30, 0.78);
   }
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: none; }
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0c1824; font-family: system-ui, -apple-system, sans-serif; }
   canvas { display: block; width: 100%; height: 100%; }
 
-  #c { filter: contrast(1.1) saturate(1.22) brightness(1.05); }
+  #c { filter: contrast(1.04) saturate(1.12); }
   #fx-vignette {
     position: fixed; inset: 0; pointer-events: none; z-index: 4;
-    background: radial-gradient(circle at 50% 48%, transparent 45%, rgba(4, 12, 28, 0.58) 100%);
+    background: radial-gradient(circle at 50% 48%, transparent 50%, rgba(4, 12, 28, 0.42) 100%);
   }
-  #flash-fx {
-    position: fixed; inset: 0; pointer-events: none; z-index: 6;
-    background: rgba(255, 220, 140, 0.0); transition: background 0.12s;
-  }
+  #flash-fx { position: fixed; inset: 0; pointer-events: none; z-index: 6; background: rgba(255, 220, 140, 0.0); transition: background 0.12s; }
   #speed-fx { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,0.85); }
-  .top { position: absolute; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .top { position: absolute; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
   .score-box {
     background: var(--bg); backdrop-filter: blur(8px);
     border: 1px solid rgba(56,232,255,0.38); border-radius: 10px;
-    padding: 6px 12px; display: flex; gap: 14px; align-items: center;
+    padding: 6px 11px; display: flex; gap: 12px; align-items: center;
   }
-  .score-item span { display: block; font-size: 9px; letter-spacing: 0.9px; opacity: 0.78; }
-  .score-item strong { font-size: 16px; color: var(--cyan); }
-  .top-btns { pointer-events: auto; display: flex; gap: 6px; }
+  .score-item span { display: block; font-size: 9px; letter-spacing: 0.8px; opacity: 0.78; }
+  .score-item strong { font-size: 15px; color: var(--cyan); }
+  .top-btns { pointer-events: auto; display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
   .pill {
     background: var(--bg); color: #fff; border: 1px solid rgba(255,255,255,0.28);
-    border-radius: 999px; padding: 6px 11px; font-size: 11px; font-weight: 700;
+    border-radius: 999px; padding: 6px 10px; font-size: 11px; font-weight: 700;
     cursor: pointer; backdrop-filter: blur(8px);
   }
   .pill:active { transform: scale(0.94); }
 
-  /* BANNER PERINGATAN RUDAL + JARAK METER & PERINGATAN AIR */
-  #warn-stack {
-    position: absolute; top: 64px; left: 50%; transform: translateX(-50%);
-    display: flex; flex-direction: column; align-items: center; gap: 6px;
-  }
-  .warn-pill {
-    padding: 5px 14px; border-radius: 999px; font-size: 11px; font-weight: 800;
-    letter-spacing: 0.8px; display: none; animation: blink 0.28s infinite alternate;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.45);
-  }
+  #warn-stack { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .warn-pill { padding: 5px 14px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.7px; display: none; animation: blink 0.28s infinite alternate; box-shadow: 0 4px 12px rgba(0,0,0,0.45); }
   #warn-banner { background: rgba(210, 24, 24, 0.94); color: #fff; border: 1px solid rgba(255,140,140,0.6); }
   #warn-water  { background: rgba(235, 130, 0, 0.95); color: #fff; border: 1px solid rgba(255,230,130,0.7); }
   @keyframes blink { from { opacity: 0.52; } to { opacity: 1; } }
 
-  /* CROSSHAIR AUTO-AIM */
   #reticle {
-    position: absolute; left: 50%; top: 44%;
-    width: 48px; height: 48px; transform: translate(-50%, -50%);
-    border: 2px solid rgba(56,232,255,0.82); border-radius: 50%;
-    transition: border-color 0.12s, transform 0.12s;
+    position: absolute; left: 50%; top: 44%; width: 48px; height: 48px; transform: translate(-50%, -50%);
+    border: 2px solid rgba(56,232,255,0.82); border-radius: 50%; transition: border-color 0.12s, transform 0.12s;
   }
   #reticle::before, #reticle::after { content: ''; position: absolute; background: rgba(56,232,255,0.9); }
   #reticle::before { left: 50%; top: -8px; width: 2px; height: 64px; transform: translateX(-50%); opacity: 0.5; }
   #reticle::after { top: 50%; left: -8px; height: 2px; width: 64px; transform: translateY(-50%); opacity: 0.5; }
-  #reticle.locked {
-    border-color: var(--warn); box-shadow: 0 0 18px rgba(255,77,77,0.9);
-    transform: translate(-50%, -50%) scale(0.84) rotate(45deg);
-  }
-  #lock-dist {
-    position: absolute; top: 52px; left: 50%; transform: translateX(-50%);
-    font-size: 10px; font-weight: 800; color: var(--gold);
-    background: rgba(0,0,0,0.65); padding: 1px 6px; border-radius: 4px;
-    white-space: nowrap; display: none;
-  }
+  #reticle.locked { border-color: var(--warn); box-shadow: 0 0 18px rgba(255,77,77,0.9); transform: translate(-50%, -50%) scale(0.84) rotate(45deg); }
+  #lock-dist { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: 800; color: var(--gold); background: rgba(0,0,0,0.65); padding: 1px 6px; border-radius: 4px; white-space: nowrap; display: none; }
   #reticle.locked #lock-dist { display: block; transform: translateX(-50%) rotate(-45deg); }
 
-  #joy {
-    position: absolute; left: 16px; bottom: 18px; width: 116px; height: 116px; border-radius: 50%;
-    background: rgba(10,24,38,0.45); border: 2px solid rgba(56,232,255,0.55);
-    pointer-events: auto; display: flex; align-items: center; justify-content: center;
-  }
-  #knob {
-    width: 44px; height: 44px; border-radius: 50%;
-    background: radial-gradient(circle at 35% 35%, #8ef4ff, #0a7da0);
-    border: 2px solid #fff;
-  }
-  #spd-box {
-    position: absolute; left: 144px; bottom: 26px;
-    background: var(--bg); border: 1px solid rgba(56,232,255,0.35);
-    border-radius: 10px; padding: 6px 10px; backdrop-filter: blur(6px);
-  }
+  #joy { position: absolute; left: 16px; bottom: 18px; width: 116px; height: 116px; border-radius: 50%; background: rgba(10,24,38,0.45); border: 2px solid rgba(56,232,255,0.55); pointer-events: auto; display: flex; align-items: center; justify-content: center; }
+  #knob { width: 44px; height: 44px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #8ef4ff, #0a7da0); border: 2px solid #fff; }
+  #spd-box { position: absolute; left: 144px; bottom: 26px; background: var(--bg); border: 1px solid rgba(56,232,255,0.35); border-radius: 10px; padding: 6px 10px; backdrop-filter: blur(6px); }
   #spd-box span { display: block; font-size: 9px; opacity: 0.78; letter-spacing: 0.7px; }
   #spd-box strong { font-size: 16px; color: var(--cyan); }
 
-  .status-panel {
-    position: absolute; right: 16px; bottom: 182px;
-    background: var(--bg); backdrop-filter: blur(8px);
-    border: 1px solid rgba(255,255,255,0.22); border-radius: 10px;
-    padding: 8px 11px; width: 158px;
-  }
+  .status-panel { position: absolute; right: 16px; bottom: 182px; background: var(--bg); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.22); border-radius: 10px; padding: 8px 11px; width: 158px; }
   .bar-row { margin-bottom: 6px; }
   .bar-row:last-child { margin-bottom: 0; }
   .bar-label { display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; margin-bottom: 3px; }
@@ -113,39 +74,43 @@
   .f-dot { flex: 1; height: 7px; border-radius: 4px; background: rgba(255,255,255,0.18); }
   .f-dot.on { background: linear-gradient(90deg, #ff9f1c, #ffe66d); }
 
-  .action-btns {
-    position: absolute; right: 16px; bottom: 16px;
-    display: grid; grid-template-columns: auto auto; gap: 10px; align-items: end;
-    pointer-events: auto;
-  }
-  .act-btn {
-    position: relative; border: none; border-radius: 50%; color: #fff; font-weight: 800;
-    cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,0.48);
-    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
-    line-height: 1.15;
-  }
+  .action-btns { position: absolute; right: 16px; bottom: 16px; display: grid; grid-template-columns: auto auto; gap: 10px; align-items: end; pointer-events: auto; }
+  .act-btn { position: relative; border: none; border-radius: 50%; color: #fff; font-weight: 800; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,0.48); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.15; }
   .act-btn:active { transform: scale(0.92); }
   .act-btn.cd { filter: grayscale(0.75) brightness(0.75); }
   .cd-txt { font-size: 11px; color: #ffe66d; font-weight: 900; margin-top: 2px; display: none; }
   .act-btn.cd .cd-txt { display: block; }
+  #btn-roll { width: 64px; height: 64px; font-size: 10px; grid-column: 1 / span 2; justify-self: end; background: radial-gradient(circle at 30% 30%, #4de8ff, #0077b6); border: 2px solid rgba(255,255,255,0.75); }
+  #btn-flare { width: 66px; height: 66px; font-size: 10px; background: radial-gradient(circle at 30% 30%, #ffd166, #d96b00); border: 2px solid rgba(255,255,255,0.7); }
+  #btn-fire { width: 86px; height: 86px; font-size: 12px; background: radial-gradient(circle at 30% 30%, #ff6b6b, #b80000); border: 3px solid rgba(255,255,255,0.78); }
 
-  #btn-roll {
-    width: 64px; height: 64px; font-size: 10px; grid-column: 1 / span 2; justify-self: end;
-    background: radial-gradient(circle at 30% 30%, #4de8ff, #0077b6);
-    border: 2px solid rgba(255,255,255,0.75);
+  /* MODAL PENGATURAN GRAFIK */
+  #gfx-modal {
+    position: fixed; inset: 0; z-index: 1200; background: rgba(4, 10, 20, 0.78); backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; padding: 18px; pointer-events: auto;
   }
-  #btn-flare {
-    width: 66px; height: 66px; font-size: 10px;
-    background: radial-gradient(circle at 30% 30%, #ffd166, #d96b00);
-    border: 2px solid rgba(255,255,255,0.7);
+  #gfx-modal.open { display: flex; }
+  .gfx-card {
+    width: 100%; max-width: 340px; background: rgba(10, 22, 36, 0.96);
+    border: 1px solid rgba(56,232,255,0.45); border-radius: 16px; padding: 18px; color: #fff;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.6);
   }
-  #btn-fire {
-    width: 86px; height: 86px; font-size: 12px;
-    background: radial-gradient(circle at 30% 30%, #ff6b6b, #b80000);
-    border: 3px solid rgba(255,255,255,0.78);
+  .gfx-card h2 { margin: 0 0 12px; font-size: 17px; color: var(--cyan); text-align: center; }
+  .gfx-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; }
+  .gfx-row label { font-size: 12px; font-weight: 700; opacity: 0.92; }
+  .gfx-opts { display: flex; gap: 4px; }
+  .gfx-opt {
+    background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2);
+    color: #fff; border-radius: 8px; padding: 5px 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .gfx-opt.active { background: var(--cyan); color: #05202e; border-color: var(--cyan); }
+  .gfx-note { font-size: 10px; opacity: 0.75; margin: 6px 0 14px; text-align: center; line-height: 1.4; }
+  .gfx-close {
+    width: 100%; padding: 10px; border: none; border-radius: 999px;
+    background: linear-gradient(90deg, #00b4d8, #38e8ff); color: #06202e;
+    font-weight: 900; font-size: 13px; cursor: pointer;
   }
 
-  /* OVERLAY START, PAUSE & GAME OVER */
   #overlay {
     position: fixed; inset: 0; z-index: 999;
     background: linear-gradient(180deg, rgba(8,16,28,0.72), rgba(6,12,22,0.95));
@@ -154,18 +119,9 @@
     color: #fff; text-align: center; padding: 24px; pointer-events: auto;
   }
   #overlay.hidden { display: none !important; pointer-events: none; }
-  #overlay h1 {
-    margin: 0 0 10px; font-size: 36px; letter-spacing: 2px;
-    background: linear-gradient(90deg, #38e8ff, #ffd166);
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-  }
+  #overlay h1 { margin: 0 0 10px; font-size: 36px; letter-spacing: 2px; background: linear-gradient(90deg, #38e8ff, #ffd166); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
   #overlay p { max-width: 400px; font-size: 14px; opacity: 0.92; line-height: 1.55; margin-bottom: 24px; }
-  .start-btn {
-    padding: 14px 38px; border-radius: 999px; border: none;
-    background: linear-gradient(90deg, #00b4d8, #38e8ff);
-    color: #06202e; font-size: 16px; font-weight: 900; letter-spacing: 1.2px;
-    cursor: pointer; box-shadow: 0 8px 26px rgba(56,232,255,0.45);
-  }
+  .start-btn { padding: 14px 38px; border-radius: 999px; border: none; background: linear-gradient(90deg, #00b4d8, #38e8ff); color: #06202e; font-size: 16px; font-weight: 900; letter-spacing: 1.2px; cursor: pointer; box-shadow: 0 8px 26px rgba(56,232,255,0.45); }
   .start-btn:active { transform: scale(0.95); }
 </style>
 </head>
@@ -184,7 +140,7 @@
     </div>
     <div class="top-btns">
       <button class="pill" id="btn-pause">PAUSE</button>
-      <button class="pill" id="btn-gfx">GFX: ULTRA</button>
+      <button class="pill" id="btn-gfx-open">⚙ GFX</button>
       <button class="pill" id="btn-sfx">SFX: ON</button>
     </div>
   </div>
@@ -220,6 +176,47 @@
     <button class="act-btn" id="btn-roll">GULIR<span class="cd-txt" id="cd-roll">0.0s</span></button>
     <button class="act-btn" id="btn-flare">FLARE<span class="cd-txt" id="cd-flare">0.0s</span></button>
     <button class="act-btn" id="btn-fire">TEMBAK<span class="cd-txt" id="cd-fire">0.0s</span></button>
+  </div>
+</div>
+
+<!-- MODAL PENGATURAN GRAFIK -->
+<div id="gfx-modal">
+  <div class="gfx-card">
+    <h2>PENGATURAN GRAFIK</h2>
+    <div class="gfx-row">
+      <label>Resolusi</label>
+      <div class="gfx-opts" data-key="res">
+        <button class="gfx-opt" data-val="360p">360p</button>
+        <button class="gfx-opt" data-val="480p">480p</button>
+        <button class="gfx-opt" data-val="720p">720p</button>
+        <button class="gfx-opt" data-val="1080p">1080p</button>
+      </div>
+    </div>
+    <div class="gfx-row">
+      <label>Bayangan</label>
+      <div class="gfx-opts" data-key="shadow">
+        <button class="gfx-opt" data-val="Mati">Mati</button>
+        <button class="gfx-opt" data-val="Hemat">Hemat</button>
+        <button class="gfx-opt" data-val="Normal">Normal</button>
+      </div>
+    </div>
+    <div class="gfx-row">
+      <label>Efek Partikel</label>
+      <div class="gfx-opts" data-key="particles">
+        <button class="gfx-opt" data-val="Mati">Mati</button>
+        <button class="gfx-opt" data-val="Hemat">Hemat</button>
+        <button class="gfx-opt" data-val="Normal">Normal</button>
+      </div>
+    </div>
+    <div class="gfx-row">
+      <label>Antialiasing</label>
+      <div class="gfx-opts" data-key="aa">
+        <button class="gfx-opt" data-val="true">ON</button>
+        <button class="gfx-opt" data-val="false">OFF</button>
+      </div>
+    </div>
+    <div class="gfx-note">Mengubah Antialiasing akan memuat ulang halaman agar pengaturan WebGL diterapkan.</div>
+    <button class="gfx-close" id="btn-gfx-close">SIMPAN &amp; TUTUP</button>
   </div>
 </div>
 
