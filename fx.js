@@ -1,4 +1,4 @@
-// fx.js — Sistem Partikel GPU dengan Sprite Bulat Halus (Anti Kotak Putih) + Kontrol Mati/Hemat/Normal
+// fx.js — Level 5–6 Upgrade: Partikel Halus GPU + Motion Blur / Speed Lines Dinamis + Color Grading Subtle
 window.SkyFX = (() => {
   const MAX_PARTICLES = 1200;
   let sceneRef = null, points = null;
@@ -8,6 +8,7 @@ window.SkyFX = (() => {
 
   let flashEl = null, speedCanvas = null, speedCtx = null;
   let speedLines = [];
+  let filmGrainAlpha = 0.03;
 
   function createSoftSpriteTexture() {
     const size = 64;
@@ -16,8 +17,8 @@ window.SkyFX = (() => {
     const ctx = c.getContext('2d');
     const g = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
     g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-    g.addColorStop(0.35, 'rgba(255,255,255,0.72)');
-    g.addColorStop(0.7, 'rgba(255,255,255,0.18)');
+    g.addColorStop(0.32, 'rgba(255,255,255,0.78)');
+    g.addColorStop(0.68, 'rgba(255,255,255,0.22)');
     g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, size, size);
@@ -43,11 +44,11 @@ window.SkyFX = (() => {
     geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
 
     const mat = new THREE.PointsMaterial({
-      size: 2.2,
+      size: 2.0,
       map: createSoftSpriteTexture(),
       vertexColors: true,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.82,
       alphaTest: 0.02,
       blending: THREE.NormalBlending,
       depthWrite: false
@@ -62,12 +63,13 @@ window.SkyFX = (() => {
     if (speedCanvas) {
       speedCtx = speedCanvas.getContext('2d');
       resize();
-      for (let i = 0; i < 24; i++) {
+      for (let i = 0; i < 36; i++) {
         speedLines.push({
           angle: Math.random() * Math.PI * 2,
-          dist: 0.28 + Math.random() * 0.55,
-          len: 32 + Math.random() * 72,
-          speed: 0.8 + Math.random() * 1.4
+          dist: 0.30 + Math.random() * 0.58,
+          len: 36 + Math.random() * 90,
+          speed: 0.9 + Math.random() * 1.6,
+          width: 1.0 + Math.random() * 1.2
         });
       }
     }
@@ -108,23 +110,23 @@ window.SkyFX = (() => {
 
   function explode(pos, nowSec = 0, isBig = false) {
     if (!enabled) return;
-    const count = isBig ? 75 : 42;
-    const spd = isBig ? 38 : 26;
+    const count = isBig ? 85 : 48;
+    const spd = isBig ? 42 : 28;
     for (let i = 0; i < count; i++) {
-      const col = i % 3 === 0 ? 0xffd166 : (i % 3 === 1 ? 0xff7b1a : 0xd62828);
+      const col = i % 3 === 0 ? 0xffe599 : (i % 3 === 1 ? 0xff7b1a : 0xc92a2a);
       emit(
         pos.x, pos.y, pos.z,
         (Math.random() - 0.5) * spd * 2,
         (Math.random() - 0.5) * spd * 2,
         (Math.random() - 0.5) * spd * 2,
-        0.3 + Math.random() * 0.45,
-        isBig ? 120 : 85,
+        0.32 + Math.random() * 0.48,
+        isBig ? 130 : 90,
         col,
         nowSec,
         -10
       );
     }
-    if (isBig) flash('rgba(255, 160, 60, 0.42)');
+    if (isBig) flash('rgba(255, 160, 60, 0.48)');
   }
 
   function flash(colorStr) {
@@ -159,22 +161,31 @@ window.SkyFX = (() => {
     if (speedCtx && speedCanvas) {
       const w = speedCanvas.width, h = speedCanvas.height;
       speedCtx.clearRect(0, 0, w, h);
-      const alpha = enabled ? Math.min(0.32, Math.max(0, boostFactor * 0.45)) : 0;
+
+      // Speed lines / radial motion blur Level 6
+      const alpha = enabled ? Math.min(0.42, Math.max(0, boostFactor * 0.58)) : 0;
       if (alpha > 0.04) {
-        const cx = w / 2, cy = h / 2;
+        const cx = w / 2, cy = h * 0.46;
         const maxR = Math.hypot(cx, cy);
-        speedCtx.strokeStyle = `rgba(255, 245, 225, ${alpha})`;
-        speedCtx.lineWidth = 1.4;
+        speedCtx.strokeStyle = `rgba(255, 240, 210, ${alpha})`;
         speedLines.forEach(l => {
-          l.dist += dt * l.speed * (0.8 + boostFactor * 1.4);
-          if (l.dist > 1.05) l.dist = 0.28 + Math.random() * 0.18;
+          l.dist += dt * l.speed * (0.9 + boostFactor * 1.8);
+          if (l.dist > 1.08) l.dist = 0.28 + Math.random() * 0.20;
           const r1 = l.dist * maxR;
-          const r2 = r1 + l.len * (0.6 + boostFactor);
+          const r2 = r1 + l.len * (0.6 + boostFactor * 1.1);
+          speedCtx.lineWidth = l.width;
           speedCtx.beginPath();
           speedCtx.moveTo(cx + Math.cos(l.angle) * r1, cy + Math.sin(l.angle) * r1);
           speedCtx.lineTo(cx + Math.cos(l.angle) * r2, cy + Math.sin(l.angle) * r2);
           speedCtx.stroke();
         });
+
+        // Subtle warm-blue cinematic edge tint saat ngebut
+        const vig = speedCtx.createRadialGradient(cx, cy, maxR * 0.42, cx, cy, maxR * 0.98);
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(1, `rgba(10, 22, 42, ${Math.min(0.28, boostFactor * 0.35)})`);
+        speedCtx.fillStyle = vig;
+        speedCtx.fillRect(0, 0, w, h);
       }
     }
   }
