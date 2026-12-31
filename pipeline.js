@@ -1,4 +1,4 @@
-// pipeline.js — Level 3–4 Upgrade: Langit Senja Bergradasi, Kontras Tebing Tegas, Fog Terkontrol
+// pipeline.js — Fixed: Sky background warna biru-senja (anti hitam), fog tipis, pencahayaan kontras
 window.SkyPipeline = (() => {
   const RES_HEIGHTS = { '360p': 360, '480p': 480, '720p': 720, '1080p': 1080 };
 
@@ -43,7 +43,7 @@ window.SkyPipeline = (() => {
     const s = settings || loadSettings();
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.outputEncoding = THREE.sRGBEncoding;
-    renderer.toneMappingExposure = 0.88; // lebih kontras & tidak pucat
+    renderer.toneMappingExposure = 0.92;
     applyShadow(renderer, s.shadow);
     applyResolution(renderer, s.res);
   }
@@ -51,7 +51,7 @@ window.SkyPipeline = (() => {
   function applyAll(renderer, scene, settings) {
     setupRenderer(renderer, settings);
     if (scene && scene.fog) {
-      scene.fog.density = settings.preset === 'RINGAN' ? 0.00145 : 0.00095;
+      scene.fog.density = settings.preset === 'RINGAN' ? 0.0014 : 0.00095;
     }
     if (settings.particles === 'Mati') return 0.0;
     if (settings.particles === 'Hemat') return 0.45;
@@ -63,23 +63,22 @@ window.SkyPipeline = (() => {
     c.width = 512; c.height = 512;
     const ctx = c.getContext('2d');
 
-    // Langit senja biru atas -> keemasan cakrawala (Level 3)
     const grad = ctx.createLinearGradient(0, 0, 0, 512);
     grad.addColorStop(0.0, '#1e3a5f');
-    grad.addColorStop(0.32, '#4a6fa5');
-    grad.addColorStop(0.55, '#c9a68c');
-    grad.addColorStop(0.68, '#f0b878');
-    grad.addColorStop(1.0, '#2a343d');
+    grad.addColorStop(0.35, '#4a6fa5');
+    grad.addColorStop(0.58, '#c9a68c');
+    grad.addColorStop(0.70, '#f0b878');
+    grad.addColorStop(1.0, '#34495e');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 512, 512);
 
-    // Gumpalan awan ringan (Level 4 style)
-    ctx.fillStyle = 'rgba(255, 240, 220, 0.35)';
-    for (let i = 0; i < 42; i++) {
+    // Gumpalan awan halus di tekstur langit
+    ctx.fillStyle = 'rgba(255, 240, 220, 0.30)';
+    for (let i = 0; i < 36; i++) {
       const x = Math.random() * 512;
-      const y = 140 + Math.random() * 145;
-      const w = 40 + Math.random() * 95;
-      const h = 10 + Math.random() * 26;
+      const y = 140 + Math.random() * 140;
+      const w = 36 + Math.random() * 88;
+      const h = 10 + Math.random() * 22;
       ctx.beginPath();
       ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -90,10 +89,10 @@ window.SkyPipeline = (() => {
   }
 
   function setupAtmosphere(scene) {
-    // Fog tipis agar tebing dekat tetap tajam & berwarna
+    // Wajib: warna dasar langit agar tidak pernah hitam pekat
+    scene.background = new THREE.Color(0x5274a3);
     scene.fog = new THREE.FogExp2(0xc4a48a, 0.00095);
 
-    // Sky dome + matahari senja di depan
     const skyGeo = new THREE.SphereGeometry(950, 24, 16);
     const skyMat = new THREE.MeshBasicMaterial({
       map: createSkyDomeTexture(),
@@ -103,8 +102,7 @@ window.SkyPipeline = (() => {
     const skyDome = new THREE.Mesh(skyGeo, skyMat);
     scene.add(skyDome);
 
-    // Cahaya kontras: langit dingin vs tanah gelap, matahari hangat rendah
-    const hemi = new THREE.HemisphereLight(0x8bb8e8, 0x26201a, 0.42);
+    const hemi = new THREE.HemisphereLight(0x8bb8e8, 0x2c241d, 0.50);
     scene.add(hemi);
 
     const sun = new THREE.DirectionalLight(0xffd2a0, 1.05);
