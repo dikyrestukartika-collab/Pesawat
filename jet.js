@@ -1,4 +1,4 @@
-// jet.js — Level 2–5 Upgrade: Sayap Menyapu (Swept Wing), PBR Lebih Tegas & Afterburner Ganda Cerah
+// jet.js — Fix: Proporsi F/A-18 rapi, sayap menyapu menyatu, dual nozzle besar, afterburner inti putih + lampu ujung sayap
 window.SkyJet = (() => {
   function buildJet(primaryHex = 0xcbd5e1, accentHex = 0x1d4ed8, isPlayer = true) {
     const group = new THREE.Group();
@@ -13,21 +13,21 @@ window.SkyJet = (() => {
       color: primaryHex,
       map: texSet.map,
       bumpMap: texSet.bumpMap,
-      bumpScale: 0.05,
-      metalness: 0.65,
+      bumpScale: 0.04,
+      metalness: 0.62,
       roughness: 0.30
     });
 
     const accentMat = new THREE.MeshStandardMaterial({
       color: accentHex,
-      metalness: 0.55,
-      roughness: 0.32
+      metalness: 0.50,
+      roughness: 0.34
     });
 
     const darkMat = new THREE.MeshStandardMaterial({
       color: 0x0f172a,
-      metalness: 0.82,
-      roughness: 0.36
+      metalness: 0.84,
+      roughness: 0.32
     });
 
     const glassMat = new THREE.MeshStandardMaterial({
@@ -40,85 +40,93 @@ window.SkyJet = (() => {
       emissiveIntensity: 0.45
     });
 
-    // Badan pesawat lebih aerodinamis
+    // Badan pesawat lebih padat
     const fuselage = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.40, 0.60, 5.6, 12).rotateX(Math.PI / 2),
+      new THREE.CylinderGeometry(0.46, 0.68, 5.4, 12).rotateX(Math.PI / 2),
       bodyMat
     );
     group.add(fuselage);
 
+    // Strip biru atas badan
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 4.6), accentMat);
+    spine.position.set(0, 0.44, 0.2);
+    group.add(spine);
+
     const nose = new THREE.Mesh(
-      new THREE.ConeGeometry(0.40, 2.5, 12).rotateX(-Math.PI / 2),
+      new THREE.ConeGeometry(0.46, 2.3, 12).rotateX(-Math.PI / 2),
       darkMat
     );
-    nose.position.z = -4.05;
+    nose.position.z = -3.85;
     group.add(nose);
 
-    const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 8), glassMat);
-    canopy.scale.set(0.92, 0.70, 2.6);
-    canopy.position.set(0, 0.42, -1.2);
+    const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 8), glassMat);
+    canopy.scale.set(0.92, 0.72, 2.5);
+    canopy.position.set(0, 0.48, -1.1);
     group.add(canopy);
 
-    // Sayap menyapu ke belakang (swept wing) kiri & kanan
-    const wingShape = new THREE.Shape();
-    wingShape.moveTo(0, -1.2);
-    wingShape.lineTo(3.5, 0.9);
-    wingShape.lineTo(3.5, 1.55);
-    wingShape.lineTo(0, 1.15);
-    wingShape.closePath();
-    const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.12, bevelEnabled: false });
-    wingGeo.rotateX(Math.PI / 2);
-
-    const rightWing = new THREE.Mesh(wingGeo, bodyMat);
-    rightWing.position.set(0.25, 0.0, 0.25);
-    group.add(rightWing);
-
-    const leftWing = new THREE.Mesh(wingGeo, bodyMat);
-    leftWing.scale.x = -1;
-    leftWing.position.set(-0.25, 0.0, 0.25);
-    group.add(leftWing);
-
+    // Sayap menyapu ke belakang (miring proporsional & menyatu dengan badan)
     for (const s of [-1, 1]) {
-      // Strip aksen & rail rudal
-      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.8, 6).rotateX(Math.PI / 2), accentMat);
-      rail.position.set(s * 3.72, -0.04, 1.25);
-      group.add(rail);
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 1.45), bodyMat);
+      wing.position.set(s * 1.95, -0.02, 0.45);
+      wing.rotation.y = s * -0.28;
+      group.add(wing);
 
-      // Ekor vertikal miring
-      const vFin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.55, 1.35), accentMat);
-      vFin.position.set(s * 0.74, 0.75, 2.2);
-      vFin.rotation.z = s * -0.26;
+      // Strip aksen biru di sayap
+      const wStripe = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.13, 1.46), accentMat);
+      wStripe.position.set(s * 2.55, -0.015, 0.62);
+      wStripe.rotation.y = s * -0.28;
+      group.add(wStripe);
+
+      // Stabilizer horizontal belakang
+      const hTail = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.10, 0.95), bodyMat);
+      hTail.position.set(s * 1.35, -0.02, 2.35);
+      hTail.rotation.y = s * -0.25;
+      group.add(hTail);
+
+      // Ekor vertikal miring ganda
+      const vFin = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.45, 1.25), accentMat);
+      vFin.position.set(s * 0.78, 0.72, 2.15);
+      vFin.rotation.z = s * -0.28;
       group.add(vFin);
 
-      // Nozzle ganda + Afterburner inti putih + luar oranye
-      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.9, 12).rotateX(Math.PI / 2), darkMat);
-      nozzle.position.set(s * 0.38, -0.02, 2.85);
+      // Lampu navigasi ujung sayap (kiri merah, kanan hijau)
+      if (isPlayer) {
+        const navLight = new THREE.Mesh(
+          new THREE.SphereGeometry(0.08, 6, 6),
+          new THREE.MeshBasicMaterial({ color: s === -1 ? 0xff2a2a : 0x22ff66 })
+        );
+        navLight.position.set(s * 3.45, 0.0, 0.88);
+        group.add(navLight);
+      }
+
+      // Nozzle mesin ganda besar
+      const nozzle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.38, 0.30, 1.0, 12).rotateX(Math.PI / 2),
+        darkMat
+      );
+      nozzle.position.set(s * 0.44, -0.02, 2.85);
       group.add(nozzle);
 
+      // Afterburner ganda cerah (inti putih + luar oranye)
       const burnerGroup = new THREE.Group();
       burnerGroup.name = 'burner';
-      burnerGroup.position.set(s * 0.38, -0.02, 3.35);
+      burnerGroup.position.set(s * 0.44, -0.02, 3.35);
 
       const outerFlame = new THREE.Mesh(
-        new THREE.ConeGeometry(0.26, 2.4, 10).rotateX(Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: isPlayer ? 0xff7b00 : 0xff3b1f, transparent: true, opacity: 0.75 })
+        new THREE.ConeGeometry(0.30, 2.8, 10).rotateX(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: isPlayer ? 0xff8000 : 0xff3b1f, transparent: true, opacity: 0.80 })
       );
-      outerFlame.position.z = 1.15;
+      outerFlame.position.z = 1.35;
 
       const innerCore = new THREE.Mesh(
-        new THREE.ConeGeometry(0.14, 1.55, 8).rotateX(Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: 0xfff5cc, transparent: true, opacity: 0.95 })
+        new THREE.ConeGeometry(0.16, 1.85, 8).rotateX(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xfff8dc, transparent: true, opacity: 0.96 })
       );
-      innerCore.position.z = 0.72;
+      innerCore.position.z = 0.88;
 
       burnerGroup.add(outerFlame, innerCore);
       group.add(burnerGroup);
     }
-
-    // Stabilizer horizontal
-    const hTail = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.1, 1.05), bodyMat);
-    hTail.position.set(0, 0.0, 2.45);
-    group.add(hTail);
 
     return group;
   }

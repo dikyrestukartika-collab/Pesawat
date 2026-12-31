@@ -1,20 +1,22 @@
-// world.js — Fixed: Tebing landai alami, pohon hanya di lereng aman, tidak ada dinding vertikal
+// world.js — Fix: Tebing nyambung sempurna (tanpa gunung melayang/bolong), warna batu gelap & pinus lebat, tanpa awan piringan
 window.SkyWorld = (() => {
   const SEG_LEN = 120;
-  const SEG_COUNT = 8;
+  const SEG_COUNT = 9;
   const RIVER_Y = -26;
   const segs = [];
   let worldGroup = null;
   let waterMat = null;
-  let clouds = [];
+  let rockMat = null;
+  let treeGeo = null;
+  let treeMat = null;
   let missileTex = null;
 
   function riverCenter(z) {
-    return Math.sin(z * 0.0085) * 34 + Math.cos(z * 0.0038) * 14;
+    return Math.sin(z * 0.0085) * 32 + Math.cos(z * 0.0038) * 14;
   }
 
   function riverSlope(z) {
-    return Math.cos(z * 0.0085) * 34 * 0.0085 - Math.sin(z * 0.0038) * 14 * 0.0038;
+    return Math.cos(z * 0.0085) * 32 * 0.0085 - Math.sin(z * 0.0038) * 14 * 0.0038;
   }
 
   function getMissileTex() {
@@ -28,20 +30,21 @@ window.SkyWorld = (() => {
     const c = document.createElement('canvas');
     c.width = 256; c.height = 256;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#5a5046';
+    ctx.fillStyle = '#3f3d3b';
     ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 650; i++) {
+    for (let i = 0; i < 800; i++) {
       const x = Math.random() * 256;
       const y = Math.random() * 256;
-      const w = 8 + Math.random() * 22;
-      const h = 5 + Math.random() * 14;
-      const shade = 65 + Math.floor(Math.random() * 42);
-      ctx.fillStyle = `rgb(${shade + 10}, ${shade}, ${shade - 8})`;
+      const w = 8 + Math.random() * 24;
+      const h = 4 + Math.random() * 14;
+      const shade = 48 + Math.floor(Math.random() * 44);
+      ctx.fillStyle = `rgb(${shade + 6}, ${shade + 2}, ${shade - 4})`;
       ctx.fillRect(x, y, w, h);
     }
-    for (let i = 0; i < 140; i++) {
-      ctx.fillStyle = 'rgba(48, 72, 42, 0.48)';
-      ctx.fillRect(Math.random() * 256, Math.random() * 256, 12 + Math.random() * 18, 5 + Math.random() * 10);
+    // Lumut/rumput pinus gelap di celah tebing
+    for (let i = 0; i < 220; i++) {
+      ctx.fillStyle = 'rgba(34, 58, 34, 0.55)';
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 12 + Math.random() * 20, 6 + Math.random() * 10);
     }
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -53,14 +56,14 @@ window.SkyWorld = (() => {
     const c = document.createElement('canvas');
     c.width = 256; c.height = 256;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#14425c';
+    ctx.fillStyle = '#123e57';
     ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 180; i++) {
+    for (let i = 0; i < 220; i++) {
       const y = Math.random() * 256;
-      const w = 24 + Math.random() * 80;
+      const w = 22 + Math.random() * 88;
       const x = Math.random() * 256;
-      ctx.fillStyle = Math.random() > 0.45 ? 'rgba(95, 165, 200, 0.28)' : 'rgba(12, 38, 56, 0.35)';
-      ctx.fillRect(x, y, w, 2 + Math.random() * 3);
+      ctx.fillStyle = Math.random() > 0.42 ? 'rgba(130, 195, 225, 0.28)' : 'rgba(10, 32, 48, 0.42)';
+      ctx.fillRect(x, y, w, 2 + Math.random() * 2.5);
     }
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -68,25 +71,27 @@ window.SkyWorld = (() => {
     return tex;
   }
 
-  function terrainHeight(lx, wz) {
+  function terrainHeight(wx, wz) {
     const rc = riverCenter(wz);
-    const dist = Math.abs(lx - rc);
-    if (dist <= 22) return RIVER_Y - 0.8;
-    if (dist <= 30) return RIVER_Y + (dist - 22) * 0.55;
+    const dist = Math.abs(wx - rc);
+    if (dist <= 22) return RIVER_Y - 1.2;
+    if (dist <= 30) return RIVER_Y + (dist - 22) * 0.52;
 
-    const edge = Math.min(dist - 30, 95);
-    const n1 = Math.sin(lx * 0.032 + wz * 0.025) * 0.5 + 0.5;
-    const n2 = Math.cos(lx * 0.07 - wz * 0.04) * 0.5 + 0.5;
-    return RIVER_Y + 4.4 + edge * 0.52 + (n1 * 18 + n2 * 8) * Math.min(1, edge / 25);
+    const edge = Math.min(dist - 30, 110);
+    const n1 = Math.sin(wx * 0.028 + wz * 0.022) * 0.5 + 0.5;
+    const n2 = Math.cos(wx * 0.065 - wz * 0.038) * 0.5 + 0.5;
+    const ridge = Math.sin(wx * 0.015) * Math.sin(wz * 0.012) * 14;
+    return RIVER_Y + 4.2 + edge * 0.56 + (n1 * 22 + n2 * 10 + ridge) * Math.min(1, edge / 26);
   }
 
-  function buildSegment(zStart, rockMat, treeGeo, treeMat) {
+  function buildSegment(zStart) {
     const g = new THREE.Group();
     g.position.z = zStart;
 
-    const segDepth = SEG_LEN + 2;
-    const segWidth = 260;
-    const cols = 28;
+    // Sedikit overlap (SEG_LEN + 1.5) & pakai koordinat dunia (wz) supaya sambungan mulus
+    const segDepth = SEG_LEN + 1.5;
+    const segWidth = 280;
+    const cols = 30;
     const rows = 8;
     const geo = new THREE.PlaneGeometry(segWidth, segDepth, cols, rows);
     geo.rotateX(-Math.PI / 2);
@@ -103,8 +108,8 @@ window.SkyWorld = (() => {
 
       const rc = riverCenter(wz);
       const dist = Math.abs(lx - rc);
-      if (dist > 32 && dist < 72 && Math.random() < 0.28) {
-        treePositions.push({ x: lx, y: y - 0.5, z: lz, s: 0.75 + Math.random() * 0.7 });
+      if (dist > 32 && dist < 76 && Math.random() < 0.36) {
+        treePositions.push({ x: lx, y: y - 0.6, z: lz, s: 0.72 + Math.random() * 0.78 });
       }
     }
     geo.computeVertexNormals();
@@ -112,10 +117,11 @@ window.SkyWorld = (() => {
     const terrain = new THREE.Mesh(geo, rockMat);
     g.add(terrain);
 
-    const wGeo = new THREE.PlaneGeometry(60, segDepth, 1, 1);
+    // Strip air sungai ikut lebar penuh sehingga tidak ada celah bolong saat belok
+    const wGeo = new THREE.PlaneGeometry(160, segDepth, 1, 1);
     wGeo.rotateX(-Math.PI / 2);
     const water = new THREE.Mesh(wGeo, waterMat);
-    water.position.set(riverCenter(zStart), RIVER_Y, 0);
+    water.position.set(0, RIVER_Y, 0);
     g.add(water);
 
     if (treePositions.length > 0) {
@@ -123,7 +129,7 @@ window.SkyWorld = (() => {
       const dummy = new THREE.Object3D();
       treePositions.forEach((tp, idx) => {
         dummy.position.set(tp.x, tp.y + 3.0 * tp.s, tp.z);
-        dummy.scale.set(tp.s, tp.s * 1.1, tp.s);
+        dummy.scale.set(tp.s, tp.s * 1.15, tp.s);
         dummy.rotation.y = Math.random() * Math.PI * 2;
         dummy.updateMatrix();
         inst.setMatrixAt(idx, dummy.matrix);
@@ -135,35 +141,14 @@ window.SkyWorld = (() => {
     return g;
   }
 
-  function buildCloudLayer(scene) {
-    const cloudMat = new THREE.MeshBasicMaterial({
-      color: 0xf4dfd0,
-      transparent: true,
-      opacity: 0.24,
-      depthWrite: false
-    });
-    const cGeo = new THREE.SphereGeometry(18, 8, 6);
-    for (let i = 0; i < 12; i++) {
-      const m = new THREE.Mesh(cGeo, cloudMat);
-      m.scale.set(2.2 + Math.random() * 1.6, 0.36 + Math.random() * 0.18, 1.3 + Math.random() * 1.0);
-      m.position.set(
-        (Math.random() - 0.5) * 240,
-        56 + Math.random() * 26,
-        -i * 75 - Math.random() * 40
-      );
-      scene.add(m);
-      clouds.push(m);
-    }
-  }
-
   function init(scene) {
     worldGroup = new THREE.Group();
     scene.add(worldGroup);
 
-    const rockMat = new THREE.MeshStandardMaterial({
+    rockMat = new THREE.MeshStandardMaterial({
       map: createRockTexture(),
-      color: 0x928578,
-      roughness: 0.9,
+      color: 0x766e66,
+      roughness: 0.92,
       metalness: 0.04,
       flatShading: true
     });
@@ -171,16 +156,16 @@ window.SkyWorld = (() => {
     const waterTex = createWaterTexture();
     waterMat = new THREE.MeshStandardMaterial({
       map: waterTex,
-      color: 0x206080,
-      roughness: 0.2,
-      metalness: 0.55,
+      color: 0x1e5c7a,
+      roughness: 0.16,
+      metalness: 0.62,
       transparent: true,
-      opacity: 0.92
+      opacity: 0.94
     });
 
-    const treeGeo = new THREE.ConeGeometry(2.0, 6.8, 6);
-    const treeMat = new THREE.MeshStandardMaterial({
-      color: 0x224a2d,
+    treeGeo = new THREE.ConeGeometry(2.0, 6.8, 6);
+    treeMat = new THREE.MeshStandardMaterial({
+      color: 0x1c4026,
       roughness: 0.88,
       metalness: 0.02,
       flatShading: true
@@ -188,12 +173,10 @@ window.SkyWorld = (() => {
 
     for (let i = 0; i < SEG_COUNT; i++) {
       const zStart = -i * SEG_LEN + 80;
-      const seg = buildSegment(zStart, rockMat, treeGeo, treeMat);
+      const seg = buildSegment(zStart);
       worldGroup.add(seg);
       segs.push(seg);
     }
-
-    buildCloudLayer(scene);
   }
 
   function update(scene, camera, worldZ, dt, flowSpeed = 1.0) {
@@ -201,6 +184,7 @@ window.SkyWorld = (() => {
       waterMat.map.offset.y -= dt * 0.45 * flowSpeed;
     }
 
+    // Daur ulang segmen + rebuild geometri di z baru agar sambungan gunung selalu mulus
     for (let i = 0; i < segs.length; i++) {
       const s = segs[i];
       if (s.position.z > worldZ + SEG_LEN * 1.4) {
@@ -208,15 +192,11 @@ window.SkyWorld = (() => {
         for (let j = 0; j < segs.length; j++) {
           if (segs[j].position.z < minZ) minZ = segs[j].position.z;
         }
-        s.position.z = minZ - SEG_LEN;
-      }
-    }
-
-    for (let i = 0; i < clouds.length; i++) {
-      const c = clouds[i];
-      if (c.position.z > worldZ + 120) {
-        c.position.z = worldZ - 820 - Math.random() * 140;
-        c.position.x = riverCenter(c.position.z) + (Math.random() - 0.5) * 220;
+        const newZ = minZ - SEG_LEN;
+        worldGroup.remove(s);
+        const replacement = buildSegment(newZ);
+        worldGroup.add(replacement);
+        segs[i] = replacement;
       }
     }
   }
