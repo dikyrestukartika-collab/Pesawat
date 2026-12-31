@@ -1,4 +1,4 @@
-// main.js — Auto-Aim Lock-On, Barrel Roll Dodge Kebal, Puing Jatuh & Asap Kerusakan
+// main.js — Auto-Aim Crosshair Visual, Anti Dobel Shoot, Barrel Roll Dodge Kebal, Puing Jatuh & Asap Kerusakan
 (() => {
   const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
@@ -38,7 +38,7 @@
 
   // Auto-aim Lock-On state
   let lockTarget = null, lockCharge = 0;
-  const LOCK_TIME_REQUIRED = 0.75; // Tunggu 0.75 detik saat musuh sudah cukup dekat
+  const LOCK_TIME_REQUIRED = 0.75;
 
   const bullets = [], enemies = [], missiles = [], flareObjs = [], debrisObjs = [], keys = {};
   let ix = 0, iy = 0, firing = false;
@@ -66,6 +66,8 @@
 
   function showGameOver(reason = 'Pesawat hancur!') {
     playing = false; paused = false; dying = false; gameOver = true;
+    firing = false;
+    if (SkySound.stopShoot) SkySound.stopShoot();
     player.visible = false; jetShadow.visible = false;
     if (btnPause) btnPause.textContent = 'PAUSE';
     if (score > bestScore) { bestScore = score; localStorage.setItem('skystrike_best', String(bestScore)); }
@@ -81,6 +83,8 @@
     paused = !paused;
     if (btnPause) btnPause.textContent = paused ? 'LANJUT' : 'PAUSE';
     if (paused) {
+      firing = false;
+      if (SkySound.stopShoot) SkySound.stopShoot();
       SkySound.updateEngine(1.0, false);
       ovTitle.textContent = 'JEDA';
       ovMsg.innerHTML = `Permainan dijeda. Skor: <b>${score}</b> (Wave ${wave}).`;
@@ -146,9 +150,10 @@
 
   const btnFire = document.getElementById('btn-fire');
   btnFire.addEventListener('touchstart', e => { e.preventDefault(); firing = true; }, { passive: false });
-  btnFire.addEventListener('touchend', () => firing = false);
+  btnFire.addEventListener('touchend', () => { firing = false; if (SkySound.stopShoot) SkySound.stopShoot(); });
+  btnFire.addEventListener('touchcancel', () => { firing = false; if (SkySound.stopShoot) SkySound.stopShoot(); });
   btnFire.addEventListener('mousedown', () => firing = true);
-  window.addEventListener('mouseup', () => firing = false);
+  window.addEventListener('mouseup', () => { firing = false; if (SkySound.stopShoot) SkySound.stopShoot(); });
 
   function triggerFlare() {
     if (!playing || paused || dying || gameOver || flares <= 0) return;
@@ -174,7 +179,7 @@
   function triggerRoll() {
     if (!playing || paused || dying || gameOver || rollCd > 0) return;
     rollTimer = 0.65;
-    iFrameTimer = 1.05; // Kebal penuh selama berputar + 0.4s sesudahnya
+    iFrameTimer = 1.05;
     rollCd = 1.5;
     rollDir = ix < -0.1 ? -1 : (ix > 0.1 ? 1 : (Math.random() < 0.5 ? -1 : 1));
     SkySound.roll(); vib(25);
@@ -190,7 +195,10 @@
     if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') triggerRoll();
     if (e.code === 'KeyM') document.getElementById('btn-sfx').textContent = `SFX: ${SkySound.toggle() ? 'ON' : 'OFF'}`;
   });
-  window.addEventListener('keyup', e => keys[e.code] = false);
+  window.addEventListener('keyup', e => {
+    keys[e.code] = false;
+    if (e.code === 'Space' && SkySound.stopShoot) SkySound.stopShoot();
+  });
 
   document.getElementById('btn-gfx').addEventListener('click', e => {
     gfxIdx = (gfxIdx + 1) % GFX_MODES.length;
@@ -204,7 +212,6 @@
     e.target.textContent = `SFX: ${SkySound.toggle() ? 'ON' : 'OFF'}`;
   });
 
-  // Model rudal bertekstur belang + sirip + nyala ekor
   function createMissileMesh() {
     const g = new THREE.Group();
     const mTex = SkyWorld.getMissileTex();
@@ -227,7 +234,6 @@
     return g;
   }
 
-  // Spawn puing pesawat yang jatuh ke bawah saat musuh hancur
   function spawnDebris(pos) {
     const matDark = new THREE.MeshStandardMaterial({ color: 0x3b3532, metalness: 0.6, roughness: 0.5 });
     const matRed  = new THREE.MeshStandardMaterial({ color: 0x8b2626, metalness: 0.5, roughness: 0.5 });
@@ -281,7 +287,7 @@
   }
 
   let lastT = performance.now(), fAcc = 0, fCnt = 0;
-  const BASE_SPEED = 88, tmpNoz = new THREE.Vector3(), tmpDir = new THREE.Vector3();
+  const BASE_SPEED = 88, tmpNoz = new THREE.Vector3(), tmpDir = new THREE.Vector3(), projVec = new THREE.Vector3();
 
   function loop(now) {
     requestAnimationFrame(loop);
@@ -308,10 +314,9 @@
     worldZ -= speed * dt;
     SkyWorld.update(scene, camera, worldZ, dt, gameOver ? 0.15 : 1.45 * speedFactor);
 
-    // Update puing pesawat jatuh ke bawah (gravitasi)
     for (let i = debrisObjs.length - 1; i >= 0; i--) {
       const d = debrisObjs[i]; d.life -= dt;
-      d.vy -= 36 * dt; // gravitasi
+      d.vy -= 36 * dt;
       d.mesh.position.x += d.vx * dt;
       d.mesh.position.y += d.vy * dt;
       d.mesh.position.z += d.vz * dt;
@@ -361,8 +366,19 @@
         const wasLocked = lockCharge >= LOCK_TIME_REQUIRED;
         lockCharge = Math.min(LOCK_TIME_REQUIRED, lockCharge + dt);
         if (!wasLocked && lockCharge >= LOCK_TIME_REQUIRED) SkySound.lockOk();
+
+        // Gerakkan crosshair mengikuti posisi musuh di layar (Auto-Aim Visual)
+        projVec.copy(lockTarget.mesh.position).project(camera);
+        if (projVec.z < 1) {
+          const rx = (projVec.x * 0.5 + 0.5) * window.innerWidth;
+          const ry = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+          reticle.style.left = `${rx}px`;
+          reticle.style.top = `${ry}px`;
+        }
       } else {
         lockTarget = null; lockCharge = 0;
+        reticle.style.left = '50%';
+        reticle.style.top = '44%';
       }
       reticle.classList.toggle('locked', lockTarget !== null && lockCharge >= LOCK_TIME_REQUIRED);
 
@@ -372,7 +388,6 @@
       spawnCd -= dt;
       if (spawnCd <= 0) { spawnEnemy(); spawnCd = Math.max(1.2, 2.7 - wave * 0.16); }
 
-      // Peluru pemain (homing otomatis ke lockTarget jika sudah terkunci!)
       for (let i = bullets.length - 1; i >= 0; i--) {
         const b = bullets[i]; b.life -= dt;
         if (b.target && b.target.mesh.parent) {
@@ -394,7 +409,7 @@
             if (en.hp <= 0) {
               SkySound.boom(); vib(55); shake = 1.0;
               SkyFX.explode(en.mesh.position, nowSec, false);
-              spawnDebris(en.mesh.position); // Puing jatuh ke bawah!
+              spawnDebris(en.mesh.position);
               scene.remove(en.mesh); enemies.splice(j, 1); score += 100;
               if (lockTarget === en) { lockTarget = null; lockCharge = 0; }
               const nw = 1 + Math.floor(score / 600);
@@ -412,7 +427,6 @@
         en.mesh.position.z += (speed * 0.45 - speed) * dt;
         en.mesh.position.x = SkyWorld.riverCenter(en.mesh.position.z) + Math.sin(en.phase) * 14;
 
-        // Tabrakan fisik antar jet (kebal jika sedang Barrel Roll)
         if (iFrameTimer <= 0 && en.mesh.position.distanceTo(player.position) < 4.5) {
           SkySound.boom(); SkyFX.explode(en.mesh.position, nowSec, false); spawnDebris(en.mesh.position);
           scene.remove(en.mesh); enemies.splice(i, 1);
@@ -431,14 +445,12 @@
         if (en.mesh.position.z > worldZ + 30) { scene.remove(en.mesh); enemies.splice(i, 1); }
       }
 
-      // Rudal musuh diperlambat & Barrel Roll benar-benar mematahkan kunci (auto-dodge)
       let incoming = false;
       for (let i = missiles.length - 1; i >= 0; i--) {
         const ms = missiles[i]; ms.life -= dt;
         if (Math.random() < 0.72 * gfxQuality) {
           SkyFX.emit(ms.mesh.position.x, ms.mesh.position.y, ms.mesh.position.z, 0, 0, 0, 0.45, 52, 0xe8d8c8, nowSec, 2);
         }
-        // Jika pemain menekan tombol Barrel Roll saat rudal mendekat, rudal meleset
         if (!ms.diverted && rollTimer > 0 && ms.mesh.position.distanceTo(player.position) < 28) {
           ms.diverted = true; ms.targetFlare = null;
         }
@@ -446,7 +458,7 @@
           incoming = true;
           tmpDir.copy(player.position).sub(ms.mesh.position).normalize();
           ms.dir.lerp(tmpDir, Math.min(1, dt * 2.2)).normalize();
-          ms.mesh.position.addScaledVector(ms.dir, (speed * 0.72 + 12) * dt); // Jauh lebih lambat & fair
+          ms.mesh.position.addScaledVector(ms.dir, (speed * 0.72 + 12) * dt);
           ms.mesh.lookAt(ms.mesh.position.x + ms.dir.x * 10, ms.mesh.position.y + ms.dir.y * 10, ms.mesh.position.z + ms.dir.z * 10);
         } else if (ms.targetFlare && ms.targetFlare.mesh.parent) {
           tmpDir.copy(ms.targetFlare.mesh.position).sub(ms.mesh.position).normalize();
@@ -478,6 +490,8 @@
       if (incoming) { beepCd -= dt; if (beepCd <= 0) { SkySound.beep(); beepCd = 0.28; } }
     } else {
       reticle.classList.remove('locked');
+      reticle.style.left = '50%';
+      reticle.style.top = '44%';
       warnBanner.style.display = 'none';
     }
 
@@ -491,7 +505,6 @@
     shadowMat.opacity = 0.42 * altRatio;
     jetShadow.scale.set(0.7 + altRatio * 0.7, 1, 0.9 + altRatio * 0.7);
 
-    // Miring (banking) ke kiri/kanan mengikuti belokan pemain & tikungan sungai
     if (!gameOver) {
       if (rollTimer > 0) player.rotation.z = -rollDir * (1 - rollTimer / 0.65) * Math.PI * 2;
       else player.rotation.z = THREE.MathUtils.lerp(player.rotation.z, -mx * 0.85 - slope * 1.1, dt * 10);
@@ -508,7 +521,6 @@
           SkyFX.emit(tmpNoz.x, tmpNoz.y, tmpNoz.z, (Math.random()-0.5)*1.8, (Math.random()-0.5)*1.8, 22+Math.random()*10, 0.22, 60, 0xffa640, nowSec, 0);
         }
       }
-      // Asap & percikan kerusakan langsung muncul saat terkena hit atau armor <= 50%
       if ((hitSmokeTimer > 0 || armor <= 50) && Math.random() < (armor <= 25 ? 0.9 : 0.6) * gfxQuality) {
         tmpNoz.set(0.38, 0.05, 2.6).applyMatrix4(player.matrixWorld);
         SkyFX.emit(tmpNoz.x, tmpNoz.y, tmpNoz.z, (Math.random()-0.5)*4, 2+Math.random()*4, 18, 0.85, armor <= 25 ? 130 : 95, armor <= 25 ? 0x222222 : 0x666666, nowSec, 3);

@@ -1,4 +1,4 @@
-// sound.js — Hybrid Audio (Nama File Asli Lengkap + Slot Jet Flyby + Fallback Web Audio)
+// sound.js — Hybrid Audio (Anti Dobel-Dobel + Slot Jet Flyby + Fallback Web Audio)
 window.SkySound = (() => {
   let sfxOn = true;
   let actx = null;
@@ -16,6 +16,7 @@ window.SkySound = (() => {
     flyby: 'sfx/Jet Flyby - Sound Effect (4K) - sndfcx.mp3'
   };
   const loadedAudios = {};
+  let activeShootAudio = null;
 
   function init() {
     if (!actx) {
@@ -50,16 +51,36 @@ window.SkySound = (() => {
     if (actx.state === 'suspended') actx.resume();
   }
 
-  function playRealOrFallback(key, vol, fallbackFn) {
+  function playRealOrFallback(key, vol, fallbackFn, singleInstance = false) {
     if (!sfxOn) return;
     const base = loadedAudios[key];
     if (base) {
+      if (singleInstance && key === 'shoot') {
+        if (!activeShootAudio) {
+          activeShootAudio = base;
+          activeShootAudio.volume = vol;
+        }
+        // Jika masih berbunyi, biarkan lanjut agar tidak dobel/tumpuk
+        if (!activeShootAudio.paused && activeShootAudio.currentTime > 0 && !activeShootAudio.ended) {
+          return;
+        }
+        activeShootAudio.currentTime = 0;
+        activeShootAudio.play().catch(() => {});
+        return;
+      }
       const clone = base.cloneNode();
       clone.volume = vol;
       clone.play().catch(() => {});
       return;
     }
     fallbackFn();
+  }
+
+  function stopShoot() {
+    if (activeShootAudio) {
+      activeShootAudio.pause();
+      activeShootAudio.currentTime = 0;
+    }
   }
 
   function updateEngine(speedFactor, active) {
@@ -107,9 +128,10 @@ window.SkySound = (() => {
   return {
     init,
     isEnabled: () => sfxOn,
-    toggle: () => { sfxOn = !sfxOn; return sfxOn; },
+    toggle: () => { sfxOn = !sfxOn; if (!sfxOn) stopShoot(); return sfxOn; },
     updateEngine,
-    shoot:    () => playRealOrFallback('shoot', 0.45, () => { playNoise(0.07, 1900, 0.16); tone(190, 0.06, 'sawtooth', 0.08, 70); }),
+    shoot:    () => playRealOrFallback('shoot', 0.45, () => { playNoise(0.07, 1900, 0.16); tone(190, 0.06, 'sawtooth', 0.08, 70); }, true),
+    stopShoot,
     hit:      () => playRealOrFallback('hit',   0.5,  () => { tone(1350, 0.055, 'triangle', 0.12, 920); }),
     boom:     () => playRealOrFallback('boom',  0.8,  () => { playNoise(0.75, 580, 0.42); tone(82, 0.6, 'sawtooth', 0.25, 20); }),
     flare:    () => playRealOrFallback('flare', 0.55, () => { playNoise(0.45, 2400, 0.24); tone(1200, 0.25, 'triangle', 0.14, 320); }),
