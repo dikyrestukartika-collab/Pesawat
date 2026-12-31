@@ -1,7 +1,7 @@
-// fx.js — Modul VFX (GPU Particles, Shader Afterburner, Speed Lines)
+// fx.js — Modul VFX (GPU Particles + Gravitasi Puing + Shader Afterburner + Speed Lines)
 window.SkyFX = (() => {
-  const MAX_P = 1600;
-  let pOrigin, pVel, pStart, pLife, pSize, pColor, pGeo, pMat, pCursor = 0;
+  const MAX_P = 1800;
+  let pOrigin, pVel, pStart, pLife, pSize, pColor, pGrav, pGeo, pMat, pCursor = 0;
   let flameOuterMat, flameInnerMat;
   let fxCanvas, fxCtx, streaks = [], flashEl;
 
@@ -24,6 +24,7 @@ window.SkyFX = (() => {
     pLife   = new Float32Array(MAX_P);
     pSize   = new Float32Array(MAX_P);
     pColor  = new Float32Array(MAX_P * 3);
+    pGrav   = new Float32Array(MAX_P);
 
     pGeo = new THREE.BufferGeometry();
     pGeo.setAttribute('position', new THREE.BufferAttribute(pOrigin, 3));
@@ -32,22 +33,23 @@ window.SkyFX = (() => {
     pGeo.setAttribute('aLife',    new THREE.BufferAttribute(pLife, 1));
     pGeo.setAttribute('aSize',    new THREE.BufferAttribute(pSize, 1));
     pGeo.setAttribute('aColor',   new THREE.BufferAttribute(pColor, 3));
+    pGeo.setAttribute('aGrav',    new THREE.BufferAttribute(pGrav, 1));
 
     pMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       uniforms: { uTime: { value: 0 } },
       vertexShader: `
-        attribute vec3 aVel; attribute float aStart; attribute float aLife; attribute float aSize; attribute vec3 aColor;
+        attribute vec3 aVel; attribute float aStart; attribute float aLife; attribute float aSize; attribute vec3 aColor; attribute float aGrav;
         uniform float uTime; varying float vAlpha; varying vec3 vColor;
         void main(){
           float age = uTime - aStart;
           if(age < 0.0 || age > aLife){ gl_Position = vec4(9999.0); gl_PointSize = 0.0; vAlpha = 0.0; return; }
           float t = age / aLife;
-          vec3 pos = position + aVel * age + vec3(0.0, t * t * 5.5, 0.0);
+          vec3 pos = position + aVel * age + vec3(0.0, 0.5 * aGrav * age * age, 0.0);
           vec4 mv = modelViewMatrix * vec4(pos, 1.0);
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = clamp((aSize * (1.0 + t * 1.4)) / max(1.0, -mv.z), 1.5, 96.0);
-          vAlpha = pow(1.0 - t, 1.45);
+          gl_PointSize = clamp((aSize * (1.0 + t * 1.25)) / max(1.0, -mv.z), 1.5, 96.0);
+          vAlpha = pow(1.0 - t, 1.35);
           vColor = aColor * (1.25 - t * 0.35);
         }`,
       fragmentShader: `
@@ -90,13 +92,14 @@ window.SkyFX = (() => {
     setTimeout(() => { flashEl.style.background = 'rgba(255,220,140,0)'; }, 100);
   }
 
-  function emit(x, y, z, vx, vy, vz, life, size, hex, nowSec) {
+  function emit(x, y, z, vx, vy, vz, life, size, hex, nowSec, grav = 4.0) {
     const i = pCursor % MAX_P;
     pCursor++;
     const c = new THREE.Color(hex);
     pOrigin[i*3] = x; pOrigin[i*3+1] = y; pOrigin[i*3+2] = z;
     pVel[i*3]    = vx; pVel[i*3+1]   = vy; pVel[i*3+2]   = vz;
     pStart[i]    = nowSec; pLife[i] = life; pSize[i] = size;
+    pGrav[i]     = grav;
     pColor[i*3]  = c.r; pColor[i*3+1] = c.g; pColor[i*3+2] = c.b;
   }
 
@@ -107,14 +110,19 @@ window.SkyFX = (() => {
     pGeo.attributes.aLife.needsUpdate    = true;
     pGeo.attributes.aSize.needsUpdate    = true;
     pGeo.attributes.aColor.needsUpdate   = true;
+    pGeo.attributes.aGrav.needsUpdate    = true;
   }
 
   function explode(pos, nowSec, big = false) {
     const k = big ? 1.8 : 1.0;
-    for (let i = 0; i < 14 * k; i++) emit(pos.x, pos.y, pos.z, (Math.random()-0.5)*16*k, (Math.random()-0.5)*16*k, (Math.random()-0.5)*16*k, 0.32, 260*k, 0xfff6d6, nowSec);
-    for (let i = 0; i < 36 * k; i++) emit(pos.x, pos.y, pos.z, (Math.random()-0.5)*40*k, (Math.random()-0.5)*36*k, (Math.random()-0.5)*40*k, 0.75+Math.random()*0.35, 180*k, 0xff7b29, nowSec);
-    for (let i = 0; i < 26 * k; i++) emit(pos.x, pos.y, pos.z, (Math.random()-0.5)*72*k, (Math.random()-0.5)*62*k, (Math.random()-0.5)*72*k, 0.5+Math.random()*0.35, 68*k, 0xffe066, nowSec);
-    for (let i = 0; i < 18 * k; i++) emit(pos.x, pos.y, pos.z, (Math.random()-0.5)*20*k, 7+Math.random()*14, (Math.random()-0.5)*20*k, 1.35+Math.random()*0.5, 220*k, 0x8d6e63, nowSec);
+    // Kilatan inti putih
+    for (let i = 0; i < 14 * k; i++) emit(pos.x, pos.y, pos.z, (Math.random()-0.5)*18*k, (Math.random()-0.5)*18*k, (Math.random()-0.5)*18*k, 0.3, 260*k, 0xfff6d6, nowSec, 0);
+    // Bola api oranye
+    for (let i = 0; i < 36 * k; i++) emit(pos.x, pos.y, pos.z, (Math.random()-0.5)*38*k, (Math.random()-0.5)*30*k + 4, (Math.random()-0.5)*38*k, 0.78+Math.random()*0.35, 180*k, 0xff7b29, nowSec, -8);
+    // Percikan puing jatuh ke bawah (gravitasi negatif kuat!)
+    for (let i = 0; i < 32 * k; i++) emit(pos.x, pos.y, pos.z, (Math.random()-0.5)*56*k, 6+Math.random()*22*k, (Math.random()-0.5)*56*k, 1.1+Math.random()*0.6, 72*k, 0xffe066, nowSec, -36);
+    // Asap hitam tebal yang naik lalu menyebar
+    for (let i = 0; i < 22 * k; i++) emit(pos.x, pos.y, pos.z, (Math.random()-0.5)*20*k, 5+Math.random()*12, (Math.random()-0.5)*20*k, 1.6+Math.random()*0.5, 220*k, 0x5c534c, nowSec, 3);
     flush();
   }
 

@@ -1,4 +1,4 @@
-// world.js — Modul Lingkungan 3D & Model Jet F/A-18
+// world.js — Modul Lingkungan 3D (Tekstur Camo Jet, Gunung Salju & Hutan Cemara)
 window.SkyWorld = (() => {
   const CHUNK_LEN = 180;
   const CHUNK_COUNT = 5;
@@ -15,8 +15,8 @@ window.SkyWorld = (() => {
     const dist = Math.abs(x - riverCenter(z));
     if (dist < 22) return -26.5;
     const bank = Math.max(0, dist - 22);
-    const cliff = Math.pow(Math.min(bank / 62, 2.3), 1.58) * 50;
-    const fbm = smoothNoise(x * 0.03, z * 0.03) * 16 + smoothNoise(x * 0.07, z * 0.07) * 7;
+    const cliff = Math.pow(Math.min(bank / 62, 2.3), 1.58) * 52;
+    const fbm = smoothNoise(x * 0.03, z * 0.03) * 18 + smoothNoise(x * 0.07, z * 0.07) * 8;
     return -26 + cliff + fbm * Math.min(bank / 24, 1.0);
   }
 
@@ -47,7 +47,37 @@ window.SkyWorld = (() => {
     return out;
   }
 
-  let jetColorTex, waterBump, terrainMat, pineGeo, pineMat;
+  // Tekstur loreng kamuflase abu-abu/putih/hitam (ala referensi Unity Fighter Jet)
+  function makeCamoTex(baseHex, midHex, darkHex) {
+    return makeCanvasTex(256, (ctx, s) => {
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, s, s);
+      // Bercak kamuflase organik
+      for (let i = 0; i < 42; i++) {
+        ctx.fillStyle = i % 2 === 0 ? midHex : darkHex;
+        const x = Math.random() * s, y = Math.random() * s;
+        const rx = 18 + Math.random() * 44, ry = 10 + Math.random() * 28;
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, Math.random() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Garis panel pesawat & paku keling halus
+      ctx.strokeStyle = 'rgba(12,18,26,0.45)';
+      ctx.lineWidth = 2;
+      for (let p = 32; p < s; p += 48) {
+        ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(s, p); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, s); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 120; i++) {
+        const x = Math.random() * s, y = Math.random() * s;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (Math.random()-0.5)*26, y + (Math.random()-0.5)*5); ctx.stroke();
+      }
+    });
+  }
+
+  let playerCamoTex, enemyCamoTex, missileTex, waterBump, terrainMat, pineGeo, pineMat;
   let chunks = [], clouds = [], river, skyDome, sunLight, sunDir;
 
   function init(scene) {
@@ -71,14 +101,14 @@ window.SkyWorld = (() => {
       })
     );
     scene.add(skyDome);
-    scene.add(new THREE.HemisphereLight(0x7aa4d6, 0x3b2d26, 0.78));
-    sunLight = new THREE.DirectionalLight(0xffd09a, 2.15);
+    scene.add(new THREE.HemisphereLight(0x7aa4d6, 0x3b2d26, 0.85));
+    sunLight = new THREE.DirectionalLight(0xffd6a5, 2.25);
     scene.add(sunLight);
 
     const rockBump = makeCanvasTex(256, (ctx, s) => {
       const img = ctx.createImageData(s, s);
       for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
-        const f = smoothNoise(x*0.04, y*0.04)*0.55 + smoothNoise(x*0.09, y*0.09)*0.3 + smoothNoise(x*0.2, y*0.2)*0.15;
+        const f = smoothNoise(x*0.04, y*0.04)*0.55 + smoothNoise(x*0.09, y*0.09)*0.3 + smoothNoise(x*0.22, y*0.22)*0.15;
         const v = Math.floor(Math.max(0, Math.min(255, f * 255))), i = (y*s+x)*4;
         img.data[i]=img.data[i+1]=img.data[i+2]=v; img.data[i+3]=255;
       }
@@ -95,13 +125,16 @@ window.SkyWorld = (() => {
       ctx.putImageData(img, 0, 0);
     }, 6, 18);
 
-    jetColorTex = makeCanvasTex(256, (ctx, s) => {
-      ctx.fillStyle='#d4dde8'; ctx.fillRect(0,0,s,s);
-      for(let i=0;i<110;i++){ ctx.fillStyle=`rgba(75,92,110,${Math.random()*0.1})`; ctx.fillRect(Math.random()*s,Math.random()*s,18+Math.random()*36,8+Math.random()*20); }
-      ctx.strokeStyle='rgba(18,26,38,0.52)'; ctx.lineWidth=2;
-      for(let p=28;p<s;p+=44){ ctx.beginPath(); ctx.moveTo(0,p); ctx.lineTo(s,p); ctx.stroke(); ctx.beginPath(); ctx.moveTo(p,0); ctx.lineTo(p,s); ctx.stroke(); }
-      ctx.strokeStyle='rgba(255,255,255,0.34)'; ctx.lineWidth=1;
-      for(let i=0;i<180;i++){ const x=Math.random()*s, y=Math.random()*s; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+(Math.random()-0.5)*28,y+(Math.random()-0.5)*6); ctx.stroke(); }
+    // Tekstur loreng kamuflase pemain (abu-putih-hitam) & musuh (gelap-merah bata)
+    playerCamoTex = makeCamoTex('#d8dee6', '#7b8794', '#2c353f');
+    enemyCamoTex  = makeCamoTex('#4c3a3a', '#2d2424', '#8b2626');
+
+    // Tekstur rudal belang hitam/merah/putih agar terlihat jelas saat terbang
+    missileTex = makeCanvasTex(128, (ctx, s) => {
+      ctx.fillStyle = '#e5e7eb'; ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = '#dc2626'; ctx.fillRect(0, s * 0.18, s, s * 0.14);
+      ctx.fillStyle = '#1f2937'; ctx.fillRect(0, s * 0.56, s, s * 0.12);
+      ctx.fillStyle = '#f59e0b'; ctx.fillRect(0, s * 0.80, s, s * 0.08);
     });
 
     const cloudPuffTex = makeCanvasTex(256, (ctx, s) => {
@@ -115,9 +148,9 @@ window.SkyWorld = (() => {
     });
     cloudPuffTex.wrapS = cloudPuffTex.wrapT = THREE.ClampToEdgeWrapping;
 
-    terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, bumpMap: rockBump, bumpScale: 2.2, roughness: 0.92, metalness: 0.02 });
+    terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, bumpMap: rockBump, bumpScale: 2.8, roughness: 0.9, metalness: 0.03 });
     pineGeo = buildPineGeo();
-    pineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, flatShading: true });
+    pineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
 
     river = new THREE.Mesh(
       new THREE.PlaneGeometry(520, 1400),
@@ -154,12 +187,13 @@ window.SkyWorld = (() => {
       const vx=pos.getX(i), localZ=pos.getZ(i), wz=zStart+localZ, rc=riverCenter(wz), xW=vx+rc*0.5;
       pos.setX(i, xW); const vy=terrainHeight(xW, wz); pos.setY(i, vy);
       const dist = Math.abs(xW - rc), n = smoothNoise(xW*0.09, wz*0.09);
+      // Palet gunung salju + tebing batu gelap + lembah hijau
       if (dist < 23.2) col.setHex(0xe8eef2);
       else if (dist < 26.2) col.setHex(0xb8a484);
-      else if (vy < -6) col.setHex(n > 0.45 ? 0x2d542e : 0x43662c);
-      else if (vy < 18) col.setHex(n > 0.48 ? 0x8c6d49 : 0x67533c);
-      else if (vy < 36) col.setHex(0x524c48);
-      else col.setHex(0xd8dfe6);
+      else if (vy < -6) col.setHex(n > 0.42 ? 0x2c562e : 0x4b6e30);
+      else if (vy < 14) col.setHex(n > 0.48 ? 0x5c5552 : 0x3e3937);
+      else if (vy < 28) col.setHex(n > 0.52 ? 0xdde5ec : 0x4d4a48);
+      else col.setHex(0xf1f5f9);
       colors.push(col.r, col.g, col.b);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -171,14 +205,14 @@ window.SkyWorld = (() => {
     for (let i = 0; i < 300 && placed < 140; i++) {
       const localZ = (Math.random()-0.5)*CHUNK_LEN, wz = zStart+localZ, rc = riverCenter(wz);
       const wx = rc + (Math.random()<0.5?-1:1)*(25 + Math.random()*46), wy = terrainHeight(wx, wz);
-      if (wy > 12 || wy < -24) continue;
+      if (wy > 10 || wy < -24) continue;
       dummy.position.set(wx, wy - 0.6, localZ);
-      const s = 0.65 + Math.random()*0.9;
-      dummy.scale.set(s, s*1.1, s);
+      const s = 0.7 + Math.random()*0.95;
+      dummy.scale.set(s, s*1.12, s);
       dummy.rotation.y = Math.random()*Math.PI*2;
       dummy.updateMatrix();
       inst.setMatrixAt(placed, dummy.matrix);
-      tc.setHex(Math.random() < 0.22 ? 0xc47d24 : (Math.random() < 0.5 ? 0x1d4724 : 0x2b592c));
+      tc.setHex(Math.random() < 0.25 ? 0x4d7c2b : (Math.random() < 0.5 ? 0x1d4724 : 0x2f5e2e));
       inst.setColorAt(placed, tc);
       placed++;
     }
@@ -192,7 +226,8 @@ window.SkyWorld = (() => {
 
   function buildJet(tint = 0xffffff, stripeHex = 0x1652c0, isPlayer = true) {
     const jet = new THREE.Group();
-    const hull = new THREE.MeshStandardMaterial({ map:jetColorTex, color:tint, bumpMap:jetColorTex, bumpScale:0.1, metalness:0.75, roughness:0.26 });
+    const tex = isPlayer ? playerCamoTex : enemyCamoTex;
+    const hull = new THREE.MeshStandardMaterial({ map:tex, color:tint, bumpMap:tex, bumpScale:0.08, metalness:0.72, roughness:0.32 });
     const stripe = new THREE.MeshStandardMaterial({ color:stripeHex, metalness:0.58, roughness:0.25 });
     const dark = new THREE.MeshStandardMaterial({ color:0x1b2028, metalness:0.94, roughness:0.2 });
     const glass = new THREE.MeshStandardMaterial({ color:0x162b3e, metalness:0.96, roughness:0.06, emissive:0x0c1e2e });
@@ -213,7 +248,7 @@ window.SkyWorld = (() => {
       const intake = new THREE.Mesh(new THREE.BoxGeometry(0.38,0.42,1.65), dark); intake.position.set(s*0.76,-0.05,-0.85); jet.add(intake);
       const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,1.5,8), dark); rail.rotation.x=Math.PI/2; rail.position.set(s*3.9,0.02,1.25); jet.add(rail);
       const nav = new THREE.Mesh(new THREE.SphereGeometry(0.09,6,6), new THREE.MeshBasicMaterial({color:s<0?0xff3333:0x33ff66})); nav.position.set(s*3.9,0.05,0.55); jet.add(nav);
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08,1.45,1.18), stripe); fin.position.set(s*0.74,0.7,1.88); fin.rotation.z=s*-0.32; fin.rotation.x=0.25; jet.add(fin);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08,1.45,1.18), hull); fin.position.set(s*0.74,0.7,1.88); fin.rotation.z=s*-0.32; fin.rotation.x=0.25; jet.add(fin);
       const stab = new THREE.Mesh(new THREE.BoxGeometry(1.55,0.07,0.92), hull); stab.position.set(s*1.18,-0.04,2.28); stab.rotation.y=s*-0.25; jet.add(stab);
       const noz = new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.26,0.95,12), dark); noz.rotation.x=Math.PI/2; noz.position.set(s*0.38,-0.02,2.55); jet.add(noz);
 
@@ -249,5 +284,5 @@ window.SkyWorld = (() => {
     });
   }
 
-  return { init, buildJet, update, riverCenter, riverSlope };
+  return { init, buildJet, update, riverCenter, riverSlope, getMissileTex: () => missileTex };
 })();
