@@ -3,22 +3,22 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>SkyStrike 3D — Modular Build</title>
+<title>SkyStrike 3D — Level 6 Upgrade</title>
 <style>
   :root {
     --cyan: #38e8ff;
     --warn: #ff4d4d;
     --gold: #ffd166;
-    --bg: rgba(8, 18, 30, 0.65);
+    --bg: rgba(8, 18, 30, 0.72);
   }
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: none; }
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0c1824; font-family: system-ui, -apple-system, sans-serif; }
   canvas { display: block; width: 100%; height: 100%; }
 
-  #c { filter: contrast(1.08) saturate(1.16) brightness(1.03); }
+  #c { filter: contrast(1.1) saturate(1.22) brightness(1.05); }
   #fx-vignette {
     position: fixed; inset: 0; pointer-events: none; z-index: 4;
-    background: radial-gradient(circle at 50% 48%, transparent 48%, rgba(4, 12, 28, 0.56) 100%);
+    background: radial-gradient(circle at 50% 48%, transparent 45%, rgba(4, 12, 28, 0.58) 100%);
   }
   #flash-fx {
     position: fixed; inset: 0; pointer-events: none; z-index: 6;
@@ -30,7 +30,7 @@
   .top { position: absolute; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
   .score-box {
     background: var(--bg); backdrop-filter: blur(8px);
-    border: 1px solid rgba(56,232,255,0.35); border-radius: 10px;
+    border: 1px solid rgba(56,232,255,0.38); border-radius: 10px;
     padding: 6px 12px; display: flex; gap: 14px; align-items: center;
   }
   .score-item span { display: block; font-size: 9px; letter-spacing: 0.9px; opacity: 0.78; }
@@ -43,27 +43,41 @@
   }
   .pill:active { transform: scale(0.94); }
 
-  #warn-banner {
-    position: absolute; top: 68px; left: 50%; transform: translateX(-50%);
-    background: rgba(205, 22, 22, 0.92); color: #fff;
-    padding: 5px 14px; border-radius: 999px; font-size: 11px; font-weight: 800;
-    letter-spacing: 0.9px; display: none; animation: blink 0.28s infinite alternate;
+  /* BANNER PERINGATAN RUDAL + JARAK METER & PERINGATAN AIR */
+  #warn-stack {
+    position: absolute; top: 64px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
   }
-  @keyframes blink { from { opacity: 0.45; } to { opacity: 1; } }
+  .warn-pill {
+    padding: 5px 14px; border-radius: 999px; font-size: 11px; font-weight: 800;
+    letter-spacing: 0.8px; display: none; animation: blink 0.28s infinite alternate;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+  }
+  #warn-banner { background: rgba(210, 24, 24, 0.94); color: #fff; border: 1px solid rgba(255,140,140,0.6); }
+  #warn-water  { background: rgba(235, 130, 0, 0.95); color: #fff; border: 1px solid rgba(255,230,130,0.7); }
+  @keyframes blink { from { opacity: 0.52; } to { opacity: 1; } }
 
+  /* CROSSHAIR AUTO-AIM */
   #reticle {
     position: absolute; left: 50%; top: 44%;
-    width: 46px; height: 46px; transform: translate(-50%, -50%);
-    border: 2px solid rgba(56,232,255,0.78); border-radius: 50%;
+    width: 48px; height: 48px; transform: translate(-50%, -50%);
+    border: 2px solid rgba(56,232,255,0.82); border-radius: 50%;
     transition: border-color 0.12s, transform 0.12s;
   }
-  #reticle::before, #reticle::after { content: ''; position: absolute; background: rgba(56,232,255,0.85); }
-  #reticle::before { left: 50%; top: -8px; width: 2px; height: 62px; transform: translateX(-50%); opacity: 0.45; }
-  #reticle::after { top: 50%; left: -8px; height: 2px; width: 62px; transform: translateY(-50%); opacity: 0.45; }
+  #reticle::before, #reticle::after { content: ''; position: absolute; background: rgba(56,232,255,0.9); }
+  #reticle::before { left: 50%; top: -8px; width: 2px; height: 64px; transform: translateX(-50%); opacity: 0.5; }
+  #reticle::after { top: 50%; left: -8px; height: 2px; width: 64px; transform: translateY(-50%); opacity: 0.5; }
   #reticle.locked {
-    border-color: var(--warn); box-shadow: 0 0 16px rgba(255,77,77,0.85);
-    transform: translate(-50%, -50%) scale(0.8) rotate(45deg);
+    border-color: var(--warn); box-shadow: 0 0 18px rgba(255,77,77,0.9);
+    transform: translate(-50%, -50%) scale(0.84) rotate(45deg);
   }
+  #lock-dist {
+    position: absolute; top: 52px; left: 50%; transform: translateX(-50%);
+    font-size: 10px; font-weight: 800; color: var(--gold);
+    background: rgba(0,0,0,0.65); padding: 1px 6px; border-radius: 4px;
+    white-space: nowrap; display: none;
+  }
+  #reticle.locked #lock-dist { display: block; transform: translateX(-50%) rotate(-45deg); }
 
   #joy {
     position: absolute; left: 16px; bottom: 18px; width: 116px; height: 116px; border-radius: 50%;
@@ -84,16 +98,17 @@
   #spd-box strong { font-size: 16px; color: var(--cyan); }
 
   .status-panel {
-    position: absolute; right: 16px; bottom: 178px;
+    position: absolute; right: 16px; bottom: 182px;
     background: var(--bg); backdrop-filter: blur(8px);
     border: 1px solid rgba(255,255,255,0.22); border-radius: 10px;
-    padding: 8px 11px; width: 152px;
+    padding: 8px 11px; width: 158px;
   }
   .bar-row { margin-bottom: 6px; }
   .bar-row:last-child { margin-bottom: 0; }
   .bar-label { display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; margin-bottom: 3px; }
   .bar-track { height: 7px; background: rgba(255,255,255,0.16); border-radius: 4px; overflow: hidden; }
   #armor-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #ff4d4d, #ffd166, #38e8ff); transition: width 0.15s; }
+  #heat-bar  { height: 100%; width: 0%; background: linear-gradient(90deg, #38e8ff, #ffd166, #ff4d4d); transition: width 0.08s; }
   .flare-dots { display: flex; gap: 5px; }
   .f-dot { flex: 1; height: 7px; border-radius: 4px; background: rgba(255,255,255,0.18); }
   .f-dot.on { background: linear-gradient(90deg, #ff9f1c, #ffe66d); }
@@ -104,24 +119,28 @@
     pointer-events: auto;
   }
   .act-btn {
-    border: none; border-radius: 50%; color: #fff; font-weight: 800;
+    position: relative; border: none; border-radius: 50%; color: #fff; font-weight: 800;
     cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,0.48);
-    display: flex; align-items: center; justify-content: center; text-align: center;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    line-height: 1.15;
   }
   .act-btn:active { transform: scale(0.92); }
+  .act-btn.cd { filter: grayscale(0.75) brightness(0.75); }
+  .cd-txt { font-size: 11px; color: #ffe66d; font-weight: 900; margin-top: 2px; display: none; }
+  .act-btn.cd .cd-txt { display: block; }
+
   #btn-roll {
-    width: 62px; height: 62px; font-size: 10px; grid-column: 1 / span 2; justify-self: end;
+    width: 64px; height: 64px; font-size: 10px; grid-column: 1 / span 2; justify-self: end;
     background: radial-gradient(circle at 30% 30%, #4de8ff, #0077b6);
     border: 2px solid rgba(255,255,255,0.75);
   }
-  #btn-roll.cd { opacity: 0.45; }
   #btn-flare {
-    width: 64px; height: 64px; font-size: 11px;
+    width: 66px; height: 66px; font-size: 10px;
     background: radial-gradient(circle at 30% 30%, #ffd166, #d96b00);
     border: 2px solid rgba(255,255,255,0.7);
   }
   #btn-fire {
-    width: 84px; height: 84px; font-size: 12px;
+    width: 86px; height: 86px; font-size: 12px;
     background: radial-gradient(circle at 30% 30%, #ff6b6b, #b80000);
     border: 3px solid rgba(255,255,255,0.78);
   }
@@ -165,13 +184,17 @@
     </div>
     <div class="top-btns">
       <button class="pill" id="btn-pause">PAUSE</button>
-      <button class="pill" id="btn-gfx">GFX: NORMAL</button>
+      <button class="pill" id="btn-gfx">GFX: ULTRA</button>
       <button class="pill" id="btn-sfx">SFX: ON</button>
     </div>
   </div>
 
-  <div id="warn-banner">MISSILE LOCK! FLARE / GULIR</div>
-  <div id="reticle"></div>
+  <div id="warn-stack">
+    <div class="warn-pill" id="warn-banner">⚠ RUDAL MENDEKAT: <span id="missile-dist">0</span>m</div>
+    <div class="warn-pill" id="warn-water">⚠ TERLALU RENDAH! NAIKKAN JET</div>
+  </div>
+
+  <div id="reticle"><div id="lock-dist">0m</div></div>
 
   <div id="joy"><div id="knob"></div></div>
   <div id="spd-box"><span>KM/JAM</span><strong id="spd-val">824</strong></div>
@@ -182,7 +205,11 @@
       <div class="bar-track"><div id="armor-bar"></div></div>
     </div>
     <div class="bar-row">
-      <div class="bar-label"><span>FLARE</span><span id="flare-txt">5/5</span></div>
+      <div class="bar-label"><span>PANAS SENJATA</span><span id="heat-txt">0%</span></div>
+      <div class="bar-track"><div id="heat-bar"></div></div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label"><span>ROKET FLARE</span><span id="flare-txt">5/5</span></div>
       <div class="flare-dots" id="flare-dots">
         <div class="f-dot on"></div><div class="f-dot on"></div><div class="f-dot on"></div><div class="f-dot on"></div><div class="f-dot on"></div>
       </div>
@@ -190,15 +217,15 @@
   </div>
 
   <div class="action-btns">
-    <button class="act-btn" id="btn-roll">GULIR<br>(E)</button>
-    <button class="act-btn" id="btn-flare">FLARE</button>
-    <button class="act-btn" id="btn-fire">TEMBAK</button>
+    <button class="act-btn" id="btn-roll">GULIR<span class="cd-txt" id="cd-roll">0.0s</span></button>
+    <button class="act-btn" id="btn-flare">FLARE<span class="cd-txt" id="cd-flare">0.0s</span></button>
+    <button class="act-btn" id="btn-fire">TEMBAK<span class="cd-txt" id="cd-fire">0.0s</span></button>
   </div>
 </div>
 
 <div id="overlay">
   <h1 id="ov-title">SKYSTRIKE 3D</h1>
-  <p id="ov-msg">Tembak jet musuh (<b>Spasi</b>), lepaskan <b>FLARE</b> (<b>F</b>) untuk mengalihkan rudal, dan <b>GULIR</b> (<b>E</b> / <b>Shift</b>) untuk menghindar. Rekor: <b id="best-val">0</b>.</p>
+  <p id="ov-msg">Tembak jet musuh (<b>Spasi</b>), lepaskan <b>ROKET FLARE</b> (<b>F</b>) untuk mengejar musuh &amp; mengalihkan rudal, dan <b>GULIR</b> (<b>E</b> / <b>Shift</b>) untuk menghindar. Rekor: <b id="best-val">0</b>.</p>
   <button class="start-btn" id="btn-start">MULAI MISI</button>
 </div>
 
