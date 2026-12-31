@@ -1,4 +1,4 @@
-// main.js — Loop Utama, Kontrol, Gameplay & Game Over Fix
+// main.js — Loop Utama, Kontrol, Gameplay & Game Over Fix (Polished)
 (() => {
   const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
@@ -17,13 +17,14 @@
   scene.add(player);
 
   const GFX_MODES = ['RINGAN', 'NORMAL', 'ULTRA'];
-  let gfxIdx = 1, playing = false, dying = false, gameOver = false;
+  let gfxIdx = 1, gfxQuality = 1.0;
+  let playing = false, dying = false, gameOver = false;
   let score = 0, wave = 1, armor = 100, flares = 5, flareTimer = 0;
   let bestScore = parseInt(localStorage.getItem('skystrike_best') || '0', 10);
   document.getElementById('best-val').textContent = bestScore;
 
   let worldZ = 0, offsetX = 0, offsetY = 4, shake = 0;
-  let fireCd = 0, spawnCd = 0, beepCd = 0, rollTimer = 0, rollCd = 0, rollDir = 1;
+  let fireCd = 0, spawnCd = 0, beepCd = 0, lowArmorCd = 0, rollTimer = 0, rollCd = 0, rollDir = 1;
   const bullets = [], enemies = [], missiles = [], flareObjs = [], keys = {};
   let ix = 0, iy = 0, firing = false;
 
@@ -43,7 +44,7 @@
     document.querySelectorAll('#flare-dots .f-dot').forEach((d, i) => d.classList.toggle('on', i < flares));
   }
 
-  function showGameOver() {
+  function showGameOver(reason = 'Pesawat hancur!') {
     playing = false;
     dying = false;
     gameOver = true;
@@ -53,7 +54,7 @@
       localStorage.setItem('skystrike_best', String(bestScore));
     }
     ovTitle.textContent = 'MISI SELESAI';
-    ovMsg.innerHTML = `Pesawat hancur! Skor akhir: <b>${score}</b> (Wave ${wave}). Rekor terbaik: <b>${bestScore}</b>.`;
+    ovMsg.innerHTML = `${reason} Skor akhir: <b>${score}</b> (Wave ${wave}). Rekor terbaik: <b>${bestScore}</b>.`;
     btnStart.textContent = 'MULAI ULANG';
     overlay.classList.remove('hidden');
     overlay.style.display = 'flex';
@@ -150,11 +151,44 @@
     gfxIdx = (gfxIdx + 1) % GFX_MODES.length;
     const mode = GFX_MODES[gfxIdx];
     e.target.textContent = `GFX: ${mode}`;
-    renderer.setPixelRatio(mode === 'RINGAN' ? 0.85 : mode === 'NORMAL' ? Math.min(devicePixelRatio || 1, 1.35) : Math.min(devicePixelRatio || 1, 2));
+    if (mode === 'RINGAN') {
+      gfxQuality = 0.5;
+      renderer.setPixelRatio(0.85);
+      scene.fog.density = 0.0024;
+    } else if (mode === 'NORMAL') {
+      gfxQuality = 1.0;
+      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.35));
+      scene.fog.density = 0.00168;
+    } else {
+      gfxQuality = 1.4;
+      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+      scene.fog.density = 0.00135;
+    }
   });
   document.getElementById('btn-sfx').addEventListener('click', e => {
     e.target.textContent = `SFX: ${SkySound.toggle() ? 'ON' : 'OFF'}`;
   });
+
+  // Model rudal runcing mengarah ke sumbu +Z lokal untuk lookAt()
+  function createMissileMesh() {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.22, 1.9, 6).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
+    );
+    const tip = new THREE.Mesh(
+      new THREE.ConeGeometry(0.2, 0.65, 6).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xff3b3b })
+    );
+    tip.position.z = 1.25;
+    const glow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffa640 })
+    );
+    glow.position.z = -1.05;
+    g.add(body, tip, glow);
+    return g;
+  }
 
   function spawnEnemy() {
     const zSpawn = worldZ - 260;
@@ -175,7 +209,7 @@
     }
   }
 
-  function triggerPlayerDeath(nowSec) {
+  function triggerPlayerDeath(nowSec, reason) {
     if (gameOver) return;
     armor = 0;
     updateHud();
@@ -183,11 +217,11 @@
     SkyFX.flash('rgba(255,90,40,0.62)');
     SkyFX.explode(player.position, nowSec, true);
     shake = 2.4;
-    showGameOver();
+    showGameOver(reason);
   }
 
   let lastT = performance.now(), fAcc = 0, fCnt = 0;
-  const BASE_SPEED = 88, tmpNoz = new THREE.Vector3();
+  const BASE_SPEED = 88, tmpNoz = new THREE.Vector3(), tmpDir = new THREE.Vector3();
 
   function loop(now) {
     requestAnimationFrame(loop);
@@ -215,7 +249,9 @@
     for (let i = flareObjs.length - 1; i >= 0; i--) {
       const f = flareObjs[i]; f.life -= dt;
       f.mesh.position.x += f.vx * dt; f.mesh.position.y += f.vy * dt; f.mesh.position.z += (f.vz - speed) * dt;
-      SkyFX.emit(f.mesh.position.x, f.mesh.position.y, f.mesh.position.z, (Math.random()-0.5)*4, (Math.random()-0.5)*4, 0, 0.65, 135, 0xffe066, nowSec);
+      if (Math.random() < gfxQuality) {
+        SkyFX.emit(f.mesh.position.x, f.mesh.position.y, f.mesh.position.z, (Math.random()-0.5)*4, (Math.random()-0.5)*4, 0, 0.65, 135, 0xffe066, nowSec);
+      }
       if (f.life <= 0) { scene.remove(f.mesh); flareObjs.splice(i, 1); }
     }
 
@@ -227,7 +263,18 @@
       } else {
         offsetX = THREE.MathUtils.clamp(offsetX + mx * 28 * dt, -18, 18);
       }
-      offsetY = THREE.MathUtils.clamp(offsetY - my * 20 * dt, -14, 24);
+      offsetY = THREE.MathUtils.clamp(offsetY - my * 20 * dt, -24.5, 24);
+
+      // Cek tabrakan dengan permukaan sungai
+      if (offsetY <= -24.2) {
+        triggerPlayerDeath(nowSec, 'Pesawat jatuh ke sungai!');
+      }
+
+      // Alarm armor kritis
+      if (armor <= 25 && !gameOver) {
+        lowArmorCd -= dt;
+        if (lowArmorCd <= 0) { SkySound.lowArmor(); lowArmorCd = 0.85; }
+      }
 
       fireCd -= dt;
       if ((firing || keys['Space']) && fireCd <= 0) { shootPlayer(); fireCd = 0.13; }
@@ -242,6 +289,15 @@
           const en = enemies[j];
           if (b.mesh.position.distanceTo(en.mesh.position) < 5.0) {
             en.hp--; hit = true;
+            // Percikan api & suara hit marker saat peluru mengenai musuh
+            SkySound.hit();
+            for (let k = 0; k < 5; k++) {
+              SkyFX.emit(
+                b.mesh.position.x, b.mesh.position.y, b.mesh.position.z,
+                (Math.random()-0.5)*28, (Math.random()-0.5)*28, (Math.random()-0.5)*28,
+                0.28, 75, 0xffe066, nowSec
+              );
+            }
             if (en.hp <= 0) {
               SkySound.boom(); shake = 1.0; SkyFX.explode(en.mesh.position, nowSec, false);
               scene.remove(en.mesh); enemies.splice(j, 1); score += 100;
@@ -264,9 +320,9 @@
         en.fireCd -= dt;
         if (en.fireCd <= 0 && en.mesh.position.z < player.position.z - 40) {
           en.fireCd = Math.max(2.0, 3.2 - wave * 0.1);
-          const m = new THREE.Mesh(new THREE.SphereGeometry(0.45, 6, 6), new THREE.MeshBasicMaterial({ color: 0xff3b3b }));
+          const m = createMissileMesh();
           m.position.copy(en.mesh.position); scene.add(m);
-          missiles.push({ mesh: m, diverted: false, targetFlare: null, life: 5.0 });
+          missiles.push({ mesh: m, dir: new THREE.Vector3(0, 0, 1), diverted: false, targetFlare: null, life: 5.0 });
         }
         if (en.mesh.position.z > worldZ + 30) { scene.remove(en.mesh); enemies.splice(i, 1); }
       }
@@ -275,19 +331,28 @@
       let incoming = false;
       for (let i = missiles.length - 1; i >= 0; i--) {
         const ms = missiles[i]; ms.life -= dt;
-        if (Math.random() < 0.75) SkyFX.emit(ms.mesh.position.x, ms.mesh.position.y, ms.mesh.position.z, 0, 0, 0, 0.45, 52, 0xe8d8c8, nowSec);
+        if (Math.random() < 0.72 * gfxQuality) {
+          SkyFX.emit(ms.mesh.position.x, ms.mesh.position.y, ms.mesh.position.z, 0, 0, 0, 0.45, 52, 0xe8d8c8, nowSec);
+        }
         if (!ms.diverted) {
           incoming = true;
-          const dir = player.position.clone().sub(ms.mesh.position).normalize();
-          ms.mesh.position.addScaledVector(dir, (speed + 28) * dt);
+          tmpDir.copy(player.position).sub(ms.mesh.position).normalize();
+          ms.dir.lerp(tmpDir, Math.min(1, dt * 3.8)).normalize();
+          ms.mesh.position.addScaledVector(ms.dir, (speed + 28) * dt);
+          ms.mesh.lookAt(ms.mesh.position.x + ms.dir.x * 10, ms.mesh.position.y + ms.dir.y * 10, ms.mesh.position.z + ms.dir.z * 10);
         } else if (ms.targetFlare && ms.targetFlare.mesh.parent) {
-          const dir = ms.targetFlare.mesh.position.clone().sub(ms.mesh.position).normalize();
-          ms.mesh.position.addScaledVector(dir, (speed + 38) * dt);
+          tmpDir.copy(ms.targetFlare.mesh.position).sub(ms.mesh.position).normalize();
+          ms.dir.lerp(tmpDir, Math.min(1, dt * 6.5)).normalize();
+          ms.mesh.position.addScaledVector(ms.dir, (speed + 38) * dt);
+          ms.mesh.lookAt(ms.targetFlare.mesh.position);
           if (ms.mesh.position.distanceTo(ms.targetFlare.mesh.position) < 4.0) {
             SkySound.boom(); SkyFX.explode(ms.mesh.position, nowSec, false);
             scene.remove(ms.mesh); missiles.splice(i, 1); continue;
           }
-        } else { ms.mesh.position.y -= 22 * dt; ms.mesh.position.z += 25 * dt; }
+        } else {
+          ms.mesh.position.y -= 22 * dt;
+          ms.mesh.position.z += 25 * dt;
+        }
 
         if (!ms.diverted && rollTimer <= 0 && ms.mesh.position.distanceTo(player.position) < 2.8) {
           armor = Math.max(0, armor - 25);
@@ -296,7 +361,7 @@
           scene.remove(ms.mesh); missiles.splice(i, 1);
           updateHud();
           if (armor <= 0) {
-            triggerPlayerDeath(nowSec);
+            triggerPlayerDeath(nowSec, 'Pesawat hancur terkena rudal!');
             break;
           }
           continue;
@@ -325,7 +390,17 @@
     if (player.visible && !gameOver) {
       for (const s of [-0.38, 0.38]) {
         tmpNoz.set(s, -0.02, 3.15).applyMatrix4(player.matrixWorld);
-        SkyFX.emit(tmpNoz.x, tmpNoz.y, tmpNoz.z, (Math.random()-0.5)*1.8, (Math.random()-0.5)*1.8, 22+Math.random()*10, 0.22, 60, 0xffa640, nowSec);
+        if (Math.random() < gfxQuality) {
+          SkyFX.emit(tmpNoz.x, tmpNoz.y, tmpNoz.z, (Math.random()-0.5)*1.8, (Math.random()-0.5)*1.8, 22+Math.random()*10, 0.22, 60, 0xffa640, nowSec);
+        }
+      }
+      // Efek asap kerusakan pada salah satu mesin saat armor <= 50%
+      if (armor <= 50 && Math.random() < (armor <= 25 ? 0.85 : 0.45) * gfxQuality) {
+        tmpNoz.set(0.38, 0.0, 2.8).applyMatrix4(player.matrixWorld);
+        SkyFX.emit(tmpNoz.x, tmpNoz.y, tmpNoz.z, (Math.random()-0.5)*3, 2+Math.random()*3, 18, 0.75, armor <= 25 ? 120 : 85, armor <= 25 ? 0x333333 : 0x777777, nowSec);
+        if (armor <= 25 && Math.random() < 0.35) {
+          SkyFX.emit(tmpNoz.x, tmpNoz.y, tmpNoz.z, (Math.random()-0.5)*12, (Math.random()-0.5)*12, 16, 0.28, 65, 0xff6b1a, nowSec);
+        }
       }
     }
     SkyFX.flush();

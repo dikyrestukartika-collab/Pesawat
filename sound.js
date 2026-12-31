@@ -1,4 +1,4 @@
-// sound.js — Modul Audio Prosedural SkyStrike 3D
+// sound.js — Modul Audio Prosedural SkyStrike 3D (Updated)
 window.SkySound = (() => {
   let sfxOn = true;
   let actx = null;
@@ -77,10 +77,12 @@ window.SkySound = (() => {
     isEnabled: () => sfxOn,
     toggle: () => { sfxOn = !sfxOn; return sfxOn; },
     updateEngine,
-    shoot: () => { tone(620, 0.08, 'square', 0.09, 170); playNoise(0.06, 2200, 0.07); },
-    boom:  () => { playNoise(0.65, 650, 0.36); tone(95, 0.52, 'sawtooth', 0.22, 22); },
-    flare: () => { playNoise(0.45, 2400, 0.24); tone(1200, 0.25, 'triangle', 0.14, 320); },
-    roll:  () => { playNoise(0.32, 1400, 0.14); tone(260, 0.32, 'sine', 0.1, 680); },
-    beep:  () => tone(940, 0.08, 'sine', 0.09, 780)
+    shoot:     () => { tone(620, 0.08, 'square', 0.09, 170); playNoise(0.06, 2200, 0.07); },
+    hit:       () => { tone(1350, 0.055, 'triangle', 0.12, 920); },
+    boom:      () => { playNoise(0.65, 650, 0.36); tone(95, 0.52, 'sawtooth', 0.22, 22); },
+    flare:     () => { playNoise(0.45, 2400, 0.24); tone(1200, 0.25, 'triangle', 0.14, 320); },
+    roll:      () => { playNoise(0.32, 1400, 0.14); tone(260, 0.32, 'sine', 0.1, 680); },
+    beep:      () => tone(940, 0.08, 'sine', 0.09, 780),
+    lowArmor:  () => tone(420, 0.14, 'square', 0.07, 290)
   };
 })();
