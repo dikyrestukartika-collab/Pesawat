@@ -1,240 +1,95 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>SkyStrike 3D</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Jet v3: kamu yang terbang</title>
 <style>
-  :root {
-    --cyan: #38e8ff;
-    --warn: #ff4d4d;
-    --gold: #ffd166;
-    --bg: rgba(8, 18, 30, 0.78);
-  }
-  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: none; }
-  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0c1824; font-family: system-ui, -apple-system, sans-serif; }
-  canvas { display: block; width: 100%; height: 100%; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  :root { --bar: 0px; --h: min(100dvh - var(--bar), 177.78vw); }
+  html, body { margin: 0; height: 100%; background: #05080b; color: #fff; overflow: hidden; touch-action: none; }
+  body { display: grid; grid-template-rows: auto auto; place-items: center; align-content: center; font-family: Poppins, system-ui, sans-serif; }
+  #frame { position: relative; height: var(--h); aspect-ratio: 9 / 16; overflow: hidden; container-type: inline-size; background: #0b1a24; opacity: 0; transition: opacity .5s; user-select: none; -webkit-user-select: none; }
+  .ready #frame { opacity: 1; }
+  #gl { display: block; width: 100%; height: 100%; }
+  #load { position: fixed; inset: 0; display: grid; place-items: center; color: #9fb4c0; font-size: 15px; padding: 24px; text-align: center; }
+  .ready #load { display: none; }
+  svg { display: block; fill: none; stroke: #fff; }
 
-  #c { filter: contrast(1.04) saturate(1.12); }
-  #fx-vignette {
-    position: fixed; inset: 0; pointer-events: none; z-index: 4;
-    background: radial-gradient(circle at 50% 48%, transparent 50%, rgba(4, 12, 28, 0.42) 100%);
-  }
-  #flash-fx { position: fixed; inset: 0; pointer-events: none; z-index: 6; background: rgba(255, 220, 140, 0.0); transition: background 0.12s; }
-  #speed-fx { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  /* in flight */
+  .play { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s; text-shadow: 0 .3cqw 1.6cqw rgba(0, 12, 22, .6), 0 0 .5cqw rgba(0, 12, 22, .4); }
+  .flying .play { opacity: 1; }
+  .shade { position: absolute; inset: 0 0 72% 0; background: linear-gradient(rgba(4, 18, 30, .42), rgba(4, 18, 30, 0)); }
+  .top { position: absolute; left: 6.4cqw; top: 9cqw; }
+  .wave { font-size: 3.8cqw; font-weight: 500; line-height: 1.3; }
+  .score { font-size: 9.6cqw; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .msg { position: absolute; left: 4cqw; right: 4cqw; top: 38cqw; text-align: center; font-size: 6.4cqw; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; }
+  .msg.yel, .yel { color: #ffcb1f; } .msg.bad { color: #ff6a50; }
+  .hud { position: absolute; left: 6.4cqw; top: 146.5cqw; width: 24cqw; height: 24cqw; background: radial-gradient(closest-side, rgba(3, 12, 24, .5), rgba(3, 12, 24, .34) 70%, rgba(3, 12, 24, 0)); text-shadow: none; }
+  .hud svg { width: 100%; height: 100%; overflow: visible; stroke: none; stroke-linecap: round; }
+  .hud text { fill: #fff; text-anchor: middle; font-variant-numeric: tabular-nums; }
+  .hud .v { font-size: 28px; font-weight: 700; } .hud .u { font-size: 12px; font-weight: 500; }
+  .track { stroke: #fff; stroke-opacity: .28; stroke-width: 3; } .zone { stroke: #ff4a2e; stroke-width: 3; }
+  .fill { stroke: #5c97ff; stroke-width: 4.2; } .hot .fill { stroke: #ff4a2e; } .needle { stroke: #fff; stroke-width: 3.4; }
+  .kit { position: absolute; right: 6.4cqw; top: 151.5cqw; width: 46cqw; display: grid; gap: 3.2cqw; }
+  .row { display: grid; grid-template-columns: 18cqw 1fr; align-items: center; font-size: 3.7cqw; font-weight: 600; line-height: 1; white-space: nowrap; }
+  .armor { height: 2.5cqw; border-radius: 2cqw; background: rgba(255, 255, 255, .26); overflow: hidden; }
+  .armor i { display: block; height: 100%; border-radius: inherit; background: #fff; transform-origin: left; transition: scale .25s ease-out; }
+  .armor.bad i { background: #ff4a2e; } .armor.ow i { background: #ffb3a5; }
+  .pips { display: flex; gap: 1.2cqw; } .pips i { flex: 1; height: 2.5cqw; border-radius: 2cqw; background: rgba(255, 255, 255, .26); overflow: hidden; }
+  .pips b { display: block; height: 100%; background: rgba(255, 203, 31, .5); transform-origin: left; } .pips b.full { background: #ffcb1f; }
+  kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; padding: 0 .45em; border-radius: .42em; border: .11em solid currentColor; font: inherit; font-size: .78em; font-weight: 700; line-height: 1; vertical-align: middle; text-shadow: none; }
+  kbd svg { width: 1.05em; height: 1.05em; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 
-  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,0.85); }
-  .top { position: absolute; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
-  .score-box {
-    background: var(--bg); backdrop-filter: blur(8px);
-    border: 1px solid rgba(56,232,255,0.38); border-radius: 10px;
-    padding: 6px 11px; display: flex; gap: 12px; align-items: center;
-  }
-  .score-item span { display: block; font-size: 9px; letter-spacing: 0.8px; opacity: 0.78; }
-  .score-item strong { font-size: 15px; color: var(--cyan); }
-  .top-btns { pointer-events: auto; display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
-  .pill {
-    background: var(--bg); color: #fff; border: 1px solid rgba(255,255,255,0.28);
-    border-radius: 999px; padding: 6px 10px; font-size: 11px; font-weight: 700;
-    cursor: pointer; backdrop-filter: blur(8px);
-  }
-  .pill:active { transform: scale(0.94); }
+  /* marks on enemies and missiles */
+  .marks { position: absolute; inset: 0; pointer-events: none; opacity: 0; } .flying .marks { opacity: 1; }
+  .ret, .foe, .inc, .plus { position: absolute; translate: -50% -50%; }
+  .ret svg, .foe svg, .inc svg { width: 100%; height: 100%; overflow: visible; }
+  .ret svg { stroke-width: 3; } .ret .bg { stroke-opacity: .28; stroke-width: 1.4; } .ret .arc { stroke-width: 3; }
+  .ret.lock svg { stroke: #ff7442; }
+  .foe svg { stroke-width: 1.5; opacity: .75; }
+  .inc svg { stroke: #ff3b22; stroke-width: 3.4; animation: beat .28s infinite alternate; } @keyframes beat { to { scale: 1.22; } }
+  .inc span { position: absolute; left: 50%; top: 108%; translate: -50% 0; font-size: 3.1cqw; font-weight: 700; color: #ff6a50; white-space: nowrap; text-shadow: 0 0 1cqw rgba(0, 10, 18, .8); font-variant-numeric: tabular-nums; }
+  .plus { font-size: 5.6cqw; font-weight: 700; color: #ffcb1f; text-shadow: 0 0 1.4cqw rgba(0, 10, 18, .7); }
+  .red { position: absolute; inset: 0; pointer-events: none; opacity: var(--a, 0); background: radial-gradient(ellipse 72% 66% at 50% 50%, rgba(255, 40, 14, 0) 55%, rgba(255, 40, 14, .62)); }
 
-  #warn-stack { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
-  .warn-pill { padding: 5px 14px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.7px; display: none; animation: blink 0.28s infinite alternate; box-shadow: 0 4px 12px rgba(0,0,0,0.45); }
-  #warn-banner { background: rgba(210, 24, 24, 0.94); color: #fff; border: 1px solid rgba(255,140,140,0.6); }
-  #warn-water  { background: rgba(235, 130, 0, 0.95); color: #fff; border: 1px solid rgba(255,230,130,0.7); }
-  @keyframes blink { from { opacity: 0.52; } to { opacity: 1; } }
+  /* kontrol sentuh HP */
+  .touch-ui { position: absolute; inset: 0; pointer-events: none; display: none; }
+  .flying .touch-ui { display: block; }
+  #joy { position: absolute; left: 6cqw; bottom: 28cqw; width: 28cqw; height: 28cqw; border-radius: 50%; background: rgba(255,255,255,.10); border: 2px solid rgba(255,255,255,.32); pointer-events: auto; touch-action: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 12cqw; height: 12cqw; margin: -6cqw 0 0 -6cqw; border-radius: 50%; background: rgba(255,255,255,.72); pointer-events: none; }
+  #btnFlare { position: absolute; right: 6cqw; bottom: 30cqw; width: 20cqw; height: 20cqw; border-radius: 50%; border: 2px solid rgba(255,203,31,.85); background: rgba(255,155,0,.35); color: #fff; font: 700 3.6cqw Poppins, system-ui, sans-serif; pointer-events: auto; touch-action: none; }
+  #btnFlare:active { background: rgba(255,180,20,.65); transform: scale(.94); }
 
-  #reticle {
-    position: absolute; left: 50%; top: 44%; width: 48px; height: 48px; transform: translate(-50%, -50%);
-    border: 2px solid rgba(56,232,255,0.82); border-radius: 50%; transition: border-color 0.12s, transform 0.12s;
-  }
-  #reticle::before, #reticle::after { content: ''; position: absolute; background: rgba(56,232,255,0.9); }
-  #reticle::before { left: 50%; top: -8px; width: 2px; height: 64px; transform: translateX(-50%); opacity: 0.5; }
-  #reticle::after { top: 50%; left: -8px; height: 2px; width: 64px; transform: translateY(-50%); opacity: 0.5; }
-  #reticle.locked { border-color: var(--warn); box-shadow: 0 0 18px rgba(255,77,77,0.9); transform: translate(-50%, -50%) scale(0.84) rotate(45deg); }
-  #lock-dist { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: 800; color: var(--gold); background: rgba(0,0,0,0.65); padding: 1px 6px; border-radius: 4px; white-space: nowrap; display: none; }
-  #reticle.locked #lock-dist { display: block; transform: translateX(-50%) rotate(-45deg); }
+  /* menus */
+  .screen { position: absolute; inset: 0; display: none; }
+  .screen.on { display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; padding: 0 8.6cqw 13cqw; background: linear-gradient(rgba(4, 16, 27, .1) 20%, rgba(4, 16, 27, .84) 62%); }
+  .title { font-size: 8.4cqw; font-weight: 700; line-height: 1.16; letter-spacing: -.025em; }
+  .how { display: grid; grid-template-columns: 27cqw 1fr; align-items: center; gap: 4.4cqw 4.6cqw; margin: 6.4cqw 0 0; font-size: 4.4cqw; font-weight: 500; }
+  .how p { margin: 0; } .pad { display: grid; justify-items: center; gap: .9cqw; } .pad > div { display: flex; gap: .9cqw; }
+  .pad kbd { width: 8.2cqw; height: 8.2cqw; padding: 0; font-size: 4.2cqw; border-width: .4cqw; border-radius: 1.8cqw; } .pad kbd svg { width: 4.6cqw; height: 4.6cqw; }
+  .note { font-size: 4cqw; line-height: 1.5; color: #c9d6df; margin-top: 4.6cqw; text-wrap: balance; }
+  .go { display: flex; align-items: center; justify-content: center; gap: 2.4cqw; width: 100%; margin-top: 6.2cqw; height: 14cqw; border: 0; border-radius: 3.4cqw; background: #1f5cf0; color: #fff; font: 700 5.2cqw Poppins, system-ui, sans-serif; cursor: pointer; transition: background .15s; }
+  .go:hover { background: #3a72ff; } .go:active { background: #174bcb; } .go:focus-visible { outline: .7cqw solid #a9c4ff; outline-offset: .8cqw; } .go kbd { opacity: .8; font-size: .66em; border-width: .13em; }
+  .total { font-size: 19cqw; font-weight: 700; line-height: 1.12; letter-spacing: -.04em; margin-top: 1cqw; } .total + .note { margin-top: 0; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr 1.7fr; gap: 3cqw; width: 100%; margin-top: 5.6cqw; font-size: 3.7cqw; line-height: 1.35; color: #c9d6df; } .stats b { display: block; font-size: 7.4cqw; line-height: 1.15; color: #fff; }
 
-  #joy { position: absolute; left: 16px; bottom: 18px; width: 116px; height: 116px; border-radius: 50%; background: rgba(10,24,38,0.45); border: 2px solid rgba(56,232,255,0.55); pointer-events: auto; display: flex; align-items: center; justify-content: center; }
-  #knob { width: 44px; height: 44px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #8ef4ff, #0a7da0); border: 2px solid #fff; }
-  #spd-box { position: absolute; left: 144px; bottom: 26px; background: var(--bg); border: 1px solid rgba(56,232,255,0.35); border-radius: 10px; padding: 6px 10px; backdrop-filter: blur(6px); }
-  #spd-box span { display: block; font-size: 9px; opacity: 0.78; letter-spacing: 0.7px; }
-  #spd-box strong { font-size: 16px; color: var(--cyan); }
-
-  .status-panel { position: absolute; right: 16px; bottom: 182px; background: var(--bg); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.22); border-radius: 10px; padding: 8px 11px; width: 158px; }
-  .bar-row { margin-bottom: 6px; }
-  .bar-row:last-child { margin-bottom: 0; }
-  .bar-label { display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; margin-bottom: 3px; }
-  .bar-track { height: 7px; background: rgba(255,255,255,0.16); border-radius: 4px; overflow: hidden; }
-  #armor-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #ff4d4d, #ffd166, #38e8ff); transition: width 0.15s; }
-  #heat-bar  { height: 100%; width: 0%; background: linear-gradient(90deg, #38e8ff, #ffd166, #ff4d4d); transition: width 0.08s; }
-  .flare-dots { display: flex; gap: 5px; }
-  .f-dot { flex: 1; height: 7px; border-radius: 4px; background: rgba(255,255,255,0.18); }
-  .f-dot.on { background: linear-gradient(90deg, #ff9f1c, #ffe66d); }
-
-  .action-btns { position: absolute; right: 16px; bottom: 16px; display: grid; grid-template-columns: auto auto; gap: 10px; align-items: end; pointer-events: auto; }
-  .act-btn { position: relative; border: none; border-radius: 50%; color: #fff; font-weight: 800; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,0.48); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.15; }
-  .act-btn:active { transform: scale(0.92); }
-  .act-btn.cd { filter: grayscale(0.75) brightness(0.75); }
-  .cd-txt { font-size: 11px; color: #ffe66d; font-weight: 900; margin-top: 2px; display: none; }
-  .act-btn.cd .cd-txt { display: block; }
-  #btn-roll { width: 64px; height: 64px; font-size: 10px; grid-column: 1 / span 2; justify-self: end; background: radial-gradient(circle at 30% 30%, #4de8ff, #0077b6); border: 2px solid rgba(255,255,255,0.75); }
-  #btn-flare { width: 66px; height: 66px; font-size: 10px; background: radial-gradient(circle at 30% 30%, #ffd166, #d96b00); border: 2px solid rgba(255,255,255,0.7); }
-  #btn-fire { width: 86px; height: 86px; font-size: 12px; background: radial-gradient(circle at 30% 30%, #ff6b6b, #b80000); border: 3px solid rgba(255,255,255,0.78); }
-
-  /* MODAL PENGATURAN GRAFIK */
-  #gfx-modal {
-    position: fixed; inset: 0; z-index: 1200; background: rgba(4, 10, 20, 0.78); backdrop-filter: blur(8px);
-    display: none; align-items: center; justify-content: center; padding: 18px; pointer-events: auto;
-  }
-  #gfx-modal.open { display: flex; }
-  .gfx-card {
-    width: 100%; max-width: 340px; background: rgba(10, 22, 36, 0.96);
-    border: 1px solid rgba(56,232,255,0.45); border-radius: 16px; padding: 18px; color: #fff;
-    box-shadow: 0 12px 32px rgba(0,0,0,0.6);
-  }
-  .gfx-card h2 { margin: 0 0 12px; font-size: 17px; color: var(--cyan); text-align: center; }
-  .gfx-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; }
-  .gfx-row label { font-size: 12px; font-weight: 700; opacity: 0.92; }
-  .gfx-opts { display: flex; gap: 4px; }
-  .gfx-opt {
-    background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2);
-    color: #fff; border-radius: 8px; padding: 5px 8px; font-size: 11px; font-weight: 700; cursor: pointer;
-  }
-  .gfx-opt.active { background: var(--cyan); color: #05202e; border-color: var(--cyan); }
-  .gfx-note { font-size: 10px; opacity: 0.75; margin: 6px 0 14px; text-align: center; line-height: 1.4; }
-  .gfx-close {
-    width: 100%; padding: 10px; border: none; border-radius: 999px;
-    background: linear-gradient(90deg, #00b4d8, #38e8ff); color: #06202e;
-    font-weight: 900; font-size: 13px; cursor: pointer;
-  }
-
-  #overlay {
-    position: fixed; inset: 0; z-index: 999;
-    background: linear-gradient(180deg, rgba(8,16,28,0.72), rgba(6,12,22,0.95));
-    backdrop-filter: blur(6px);
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    color: #fff; text-align: center; padding: 24px; pointer-events: auto;
-  }
-  #overlay.hidden { display: none !important; pointer-events: none; }
-  #overlay h1 { margin: 0 0 10px; font-size: 36px; letter-spacing: 2px; background: linear-gradient(90deg, #38e8ff, #ffd166); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-  #overlay p { max-width: 400px; font-size: 14px; opacity: 0.92; line-height: 1.55; margin-bottom: 24px; }
-  .start-btn { padding: 14px 38px; border-radius: 999px; border: none; background: linear-gradient(90deg, #00b4d8, #38e8ff); color: #06202e; font-size: 16px; font-weight: 900; letter-spacing: 1.2px; cursor: pointer; box-shadow: 0 8px 26px rgba(56,232,255,0.45); }
-  .start-btn:active { transform: scale(0.95); }
+  #bar { display: none; }
+  .bare .play, .bare .marks { visibility: hidden; }
+  @media (prefers-reduced-motion: reduce) { .inc svg { animation: none; } }
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
-<div id="fx-vignette"></div>
-<div id="flash-fx"></div>
-<canvas id="speed-fx"></canvas>
-
-<div id="hud">
-  <div class="top">
-    <div class="score-box">
-      <div class="score-item"><span>SKOR</span><strong id="score-val">0</strong></div>
-      <div class="score-item"><span>WAVE</span><strong id="wave-val">1</strong></div>
-      <div class="score-item"><span>FPS</span><strong id="fps-val">60</strong></div>
-    </div>
-    <div class="top-btns">
-      <button class="pill" id="btn-pause">PAUSE</button>
-      <button class="pill" id="btn-gfx-open">⚙ GFX</button>
-      <button class="pill" id="btn-sfx">SFX: ON</button>
-    </div>
-  </div>
-
-  <div id="warn-stack">
-    <div class="warn-pill" id="warn-banner">⚠ RUDAL MENDEKAT: <span id="missile-dist">0</span>m</div>
-    <div class="warn-pill" id="warn-water">⚠ TERLALU RENDAH! NAIKKAN JET</div>
-  </div>
-
-  <div id="reticle"><div id="lock-dist">0m</div></div>
-
-  <div id="joy"><div id="knob"></div></div>
-  <div id="spd-box"><span>KM/JAM</span><strong id="spd-val">824</strong></div>
-
-  <div class="status-panel">
-    <div class="bar-row">
-      <div class="bar-label"><span>ARMOR</span><span id="armor-txt">100%</span></div>
-      <div class="bar-track"><div id="armor-bar"></div></div>
-    </div>
-    <div class="bar-row">
-      <div class="bar-label"><span>PANAS SENJATA</span><span id="heat-txt">0%</span></div>
-      <div class="bar-track"><div id="heat-bar"></div></div>
-    </div>
-    <div class="bar-row">
-      <div class="bar-label"><span>ROKET FLARE</span><span id="flare-txt">5/5</span></div>
-      <div class="flare-dots" id="flare-dots">
-        <div class="f-dot on"></div><div class="f-dot on"></div><div class="f-dot on"></div><div class="f-dot on"></div><div class="f-dot on"></div>
-      </div>
-    </div>
-  </div>
-
-  <div class="action-btns">
-    <button class="act-btn" id="btn-roll">GULIR<span class="cd-txt" id="cd-roll">0.0s</span></button>
-    <button class="act-btn" id="btn-flare">FLARE<span class="cd-txt" id="cd-flare">0.0s</span></button>
-    <button class="act-btn" id="btn-fire">TEMBAK<span class="cd-txt" id="cd-fire">0.0s</span></button>
+<div id="load">Menyiapkan lembah…</div>
+<div id="frame">
+  <canvas id="gl"></canvas>
+  <div class="touch-ui">
+    <div id="joy"><div id="knob"></div></div>
+    <button type="button" id="btnFlare">FLARE</button>
   </div>
 </div>
-
-<!-- MODAL PENGATURAN GRAFIK -->
-<div id="gfx-modal">
-  <div class="gfx-card">
-    <h2>PENGATURAN GRAFIK</h2>
-    <div class="gfx-row">
-      <label>Resolusi</label>
-      <div class="gfx-opts" data-key="res">
-        <button class="gfx-opt" data-val="360p">360p</button>
-        <button class="gfx-opt" data-val="480p">480p</button>
-        <button class="gfx-opt" data-val="720p">720p</button>
-        <button class="gfx-opt" data-val="1080p">1080p</button>
-      </div>
-    </div>
-    <div class="gfx-row">
-      <label>Bayangan</label>
-      <div class="gfx-opts" data-key="shadow">
-        <button class="gfx-opt" data-val="Mati">Mati</button>
-        <button class="gfx-opt" data-val="Hemat">Hemat</button>
-        <button class="gfx-opt" data-val="Normal">Normal</button>
-      </div>
-    </div>
-    <div class="gfx-row">
-      <label>Efek Partikel</label>
-      <div class="gfx-opts" data-key="particles">
-        <button class="gfx-opt" data-val="Mati">Mati</button>
-        <button class="gfx-opt" data-val="Hemat">Hemat</button>
-        <button class="gfx-opt" data-val="Normal">Normal</button>
-      </div>
-    </div>
-    <div class="gfx-row">
-      <label>Antialiasing</label>
-      <div class="gfx-opts" data-key="aa">
-        <button class="gfx-opt" data-val="true">ON</button>
-        <button class="gfx-opt" data-val="false">OFF</button>
-      </div>
-    </div>
-    <div class="gfx-note">Mengubah Antialiasing akan memuat ulang halaman agar pengaturan WebGL diterapkan.</div>
-    <button class="gfx-close" id="btn-gfx-close">SIMPAN &amp; TUTUP</button>
-  </div>
-</div>
-
-<div id="overlay">
-  <h1 id="ov-title">SKYSTRIKE 3D</h1>
-  <p id="ov-msg">Tembak jet musuh (<b>Spasi</b>), lepaskan <b>ROKET FLARE</b> (<b>F</b>) untuk mengejar musuh &amp; mengalihkan rudal, dan <b>GULIR</b> (<b>E</b> / <b>Shift</b>) untuk menghindar. Rekor: <b id="best-val">0</b>.</p>
-  <button class="start-btn" id="btn-start">MULAI MISI</button>
-</div>
-
-<script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
-<script src="noise.js"></script>
-<script src="textures.js"></script>
-<script src="pipeline.js"></script>
-<script src="jet.js"></script>
-<script src="splash.js"></script>
-<script src="sound.js"></script>
-<script src="fx.js"></script>
-<script src="world.js"></script>
-<script src="main.js"></script>
+<div id="bar"><button type="button"></button><button type="button"></button><button type="button"></button></div>
+<script src="dist/jet.js"></script>
 </body>
 </html>
