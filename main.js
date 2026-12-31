@@ -1,4 +1,4 @@
-// main.js — Default NORMAL, Anti Putih-Putih, Pengaturan Grafik Lengkap (360p–1080p, Bayangan, Partikel, AA)
+// main.js — Asli Kamu (Full Fitur GFX, Auto-Lock, Flare, Roll) + BGM music.m4a & Polish Sinematik
 (() => {
   const gfxSettings = window.SkyPipeline ? SkyPipeline.loadSettings() : {
     preset: 'NORMAL', res: '720p', shadow: 'Hemat', particles: 'Normal', aa: true
@@ -22,9 +22,15 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.92;
-    scene.fog = new THREE.FogExp2(0xc9b09a, 0.0014);
+    renderer.toneMappingExposure = 0.96;
+    scene.fog = new THREE.FogExp2(0xc9b09a, 0.00125);
   }
+
+  // Sedikit polish eksposur & rim light sinematik
+  if (renderer.toneMappingExposure) renderer.toneMappingExposure = Math.max(renderer.toneMappingExposure, 0.96);
+  const rimLight = new THREE.DirectionalLight(0xffb870, 0.65);
+  rimLight.position.set(-80, 45, 90);
+  scene.add(rimLight);
 
   if (window.SkyFX && SkyFX.init) {
     SkyFX.init(scene);
@@ -32,6 +38,21 @@
   }
   if (window.SkySplash && SkySplash.init) SkySplash.init(scene);
   if (window.SkyWorld && SkyWorld.init) SkyWorld.init(scene);
+
+  // --- Integrasi BGM music.m4a (otomatis cek sfx/music.m4a lalu music.m4a) ---
+  let bgmOn = true;
+  const bgm = new Audio('sfx/music.m4a');
+  bgm.loop = true;
+  bgm.volume = 0.35;
+  bgm.addEventListener('error', () => {
+    if (bgm.src.includes('sfx/music.m4a')) {
+      bgm.src = 'music.m4a';
+    }
+  });
+  function syncBgm(shouldPlay) {
+    if (!bgmOn || !shouldPlay) { bgm.pause(); return; }
+    bgm.play().catch(() => {});
+  }
 
   function createJet(primaryHex, accentHex, isPlayer) {
     if (window.SkyJet && SkyJet.buildJet) return SkyJet.buildJet(primaryHex, accentHex, isPlayer);
@@ -169,7 +190,7 @@
 
   function showGameOver(reason = 'Pesawat hancur!') {
     playing = false; paused = false; dying = false; gameOver = true; firing = false;
-    safeSound('stopShoot');
+    safeSound('stopShoot'); syncBgm(false);
     player.visible = false; jetShadow.visible = false;
     if (btnPause) btnPause.textContent = 'PAUSE';
     if (score > bestScore) { bestScore = score; localStorage.setItem('skystrike_best', String(bestScore)); }
@@ -184,17 +205,18 @@
     paused = !paused;
     if (btnPause) btnPause.textContent = paused ? 'LANJUT' : 'PAUSE';
     if (paused) {
-      firing = false; safeSound('stopShoot'); safeSound('updateEngine', 1.0, false);
+      firing = false; safeSound('stopShoot'); safeSound('updateEngine', 1.0, false); syncBgm(false);
       ovTitle.textContent = 'JEDA'; ovMsg.innerHTML = `Permainan dijeda. Skor: <b>${score}</b> (Wave ${wave}).`;
       btnStart.textContent = 'LANJUTKAN'; overlay.classList.remove('hidden'); overlay.style.display = 'flex';
     } else {
+      syncBgm(true);
       overlay.classList.add('hidden'); overlay.style.display = 'none'; lastT = performance.now();
     }
   }
 
   function startGame() {
     if (paused) { togglePause(); return; }
-    safeSound('init');
+    safeSound('init'); syncBgm(true);
     playing = true; paused = false; dying = false; gameOver = false;
     score = 0; wave = 1; armor = 100; flares = 5; flareTimer = 0;
     weaponHeat = 0; overheatCd = 0; flareCd = 0;
@@ -295,12 +317,18 @@
     if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
     if (e.code === 'KeyF') triggerFlare();
     if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') triggerRoll();
-    if (e.code === 'KeyM' && window.SkySound) document.getElementById('btn-sfx').textContent = `SFX: ${SkySound.toggle() ? 'ON' : 'OFF'}`;
+    if (e.code === 'KeyM') {
+      const on = (window.SkySound && SkySound.toggle) ? SkySound.toggle() : !bgmOn;
+      bgmOn = on; syncBgm(playing && !paused && !gameOver);
+      document.getElementById('btn-sfx').textContent = `SFX: ${on ? 'ON' : 'OFF'}`;
+    }
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Space') safeSound('stopShoot'); });
 
   document.getElementById('btn-sfx').addEventListener('click', e => {
-    if (window.SkySound && SkySound.toggle) e.target.textContent = `SFX: ${SkySound.toggle() ? 'ON' : 'OFF'}`;
+    const on = (window.SkySound && SkySound.toggle) ? SkySound.toggle() : !bgmOn;
+    bgmOn = on; syncBgm(playing && !paused && !gameOver);
+    e.target.textContent = `SFX: ${on ? 'ON' : 'OFF'}`;
   });
 
   function createMissileMesh() {
@@ -344,6 +372,7 @@
   function shootPlayer() {
     if (overheatCd > 0) return;
     safeSound('shoot');
+    shake = Math.max(shake, 0.08);
     weaponHeat = Math.min(1.0, weaponHeat + 0.085);
     if (weaponHeat >= 1.0) { overheatCd = 2.0; firing = false; safeSound('stopShoot'); }
     const isLocked = lockTarget && lockCharge >= LOCK_TIME_REQUIRED && lockTarget.mesh.parent;
@@ -591,8 +620,8 @@
     if (player.visible && !gameOver && window.SkyFX && gfxQuality > 0) {
       for (const s of [-0.38, 0.38]) {
         tmpNoz.set(s, -0.02, 3.15).applyMatrix4(player.matrixWorld);
-        if (Math.random() < 0.65 * gfxQuality) {
-          SkyFX.emit(tmpNoz.x, tmpNoz.y, tmpNoz.z, (Math.random()-0.5)*1.4, (Math.random()-0.5)*1.4, 22+Math.random()*8, 0.2, 60, 0xff9f1c, nowSec, 0);
+        if (Math.random() < 0.75 * gfxQuality) {
+          SkyFX.emit(tmpNoz.x, tmpNoz.y, tmpNoz.z, (Math.random()-0.5)*1.4, (Math.random()-0.5)*1.4, 22+Math.random()*8, 0.22, 68, 0xffaa22, nowSec, 0);
         }
       }
       if ((hitSmokeTimer > 0 || armor <= 50) && Math.random() < (armor <= 25 ? 0.7 : 0.45) * gfxQuality) {
@@ -608,8 +637,10 @@
     camera.position.lerp(new THREE.Vector3(rcNow + offsetX * 0.65 - Math.sin(yawCurve) * 12 + sx, offsetY + 4.8 + sy, worldZ + Math.cos(yawCurve) * 12), dt * 7);
     const lookZ = worldZ - 48;
     camera.lookAt(riverCenter(lookZ) + offsetX * 0.35, offsetY - 1.5, lookZ);
+    // Efek dynamic banking ringan pada kamera ala chase camera
+    camera.rotation.z = THREE.MathUtils.lerp(camera.rotation.z, -mx * 0.07 - slope * 0.09, dt * 6);
 
-    player.children.forEach(c => { if (c.name === 'burner') c.scale.set(1, (0.9 + Math.random() * 0.55) * speedFactor, 1); });
+    player.children.forEach(c => { if (c.name === 'burner') c.scale.set(1, (0.95 + Math.random() * 0.58) * speedFactor, 1); });
     renderer.render(scene, camera);
     if (window.SkyFX) SkyFX.update(nowSec, dt, gameOver ? 0 : speedFactor - 1.0 + 0.15);
   }
