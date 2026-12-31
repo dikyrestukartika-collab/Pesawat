@@ -1,0 +1,352 @@
+// main.js — Loop Utama, Kontrol, Gameplay & Game Over Fix
+(() => {
+  const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.18;
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0xc48866, 0.00168);
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 1100);
+
+  SkyFX.init(scene);
+  SkyWorld.init(scene);
+
+  const player = SkyWorld.buildJet(0xffffff, 0x1652c0, true);
+  scene.add(player);
+
+  const GFX_MODES = ['RINGAN', 'NORMAL', 'ULTRA'];
+  let gfxIdx = 1, playing = false, dying = false, gameOver = false;
+  let score = 0, wave = 1, armor = 100, flares = 5, flareTimer = 0;
+  let bestScore = parseInt(localStorage.getItem('skystrike_best') || '0', 10);
+  document.getElementById('best-val').textContent = bestScore;
+
+  let worldZ = 0, offsetX = 0, offsetY = 4, shake = 0;
+  let fireCd = 0, spawnCd = 0, beepCd = 0, rollTimer = 0, rollCd = 0, rollDir = 1;
+  const bullets = [], enemies = [], missiles = [], flareObjs = [], keys = {};
+  let ix = 0, iy = 0, firing = false;
+
+  const overlay = document.getElementById('overlay');
+  const ovTitle = document.getElementById('ov-title');
+  const ovMsg   = document.getElementById('ov-msg');
+  const btnStart = document.getElementById('btn-start');
+  const reticle = document.getElementById('reticle');
+  const warnBanner = document.getElementById('warn-banner');
+
+  function updateHud() {
+    document.getElementById('score-val').textContent = score;
+    document.getElementById('wave-val').textContent = wave;
+    document.getElementById('armor-txt').textContent = `${armor}%`;
+    document.getElementById('armor-bar').style.width = `${armor}%`;
+    document.getElementById('flare-txt').textContent = `${flares}/5`;
+    document.querySelectorAll('#flare-dots .f-dot').forEach((d, i) => d.classList.toggle('on', i < flares));
+  }
+
+  function showGameOver() {
+    playing = false;
+    dying = false;
+    gameOver = true;
+    player.visible = false;
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem('skystrike_best', String(bestScore));
+    }
+    ovTitle.textContent = 'MISI SELESAI';
+    ovMsg.innerHTML = `Pesawat hancur! Skor akhir: <b>${score}</b> (Wave ${wave}). Rekor terbaik: <b>${bestScore}</b>.`;
+    btnStart.textContent = 'MULAI ULANG';
+    overlay.classList.remove('hidden');
+    overlay.style.display = 'flex';
+  }
+
+  function startGame() {
+    SkySound.init();
+    playing = true;
+    dying = false;
+    gameOver = false;
+    score = 0; wave = 1; armor = 100; flares = 5; flareTimer = 0;
+    rollTimer = 0; rollCd = 0; offsetX = 0; offsetY = 4; spawnCd = 0.8;
+    player.visible = true;
+    enemies.forEach(e => scene.remove(e.mesh)); enemies.length = 0;
+    bullets.forEach(b => scene.remove(b.mesh)); bullets.length = 0;
+    missiles.forEach(m => scene.remove(m.mesh)); missiles.length = 0;
+    flareObjs.forEach(f => scene.remove(f.mesh)); flareObjs.length = 0;
+    document.getElementById('btn-roll').classList.remove('cd');
+    updateHud();
+    overlay.classList.add('hidden');
+    overlay.style.display = 'none';
+  }
+
+  btnStart.addEventListener('click', startGame);
+  btnStart.addEventListener('touchstart', e => { e.preventDefault(); startGame(); }, { passive: false });
+
+  // Joystick
+  const joy = document.getElementById('joy'), knob = document.getElementById('knob');
+  let joyId = null, jx = 0, jy = 0;
+  joy.addEventListener('touchstart', e => {
+    e.preventDefault();
+    const t = e.changedTouches[0]; joyId = t.identifier;
+    const r = joy.getBoundingClientRect(); jx = r.left + r.width / 2; jy = r.top + r.height / 2;
+  }, { passive: false });
+  window.addEventListener('touchmove', e => {
+    if (joyId === null) return;
+    for (const t of e.changedTouches) if (t.identifier === joyId) {
+      let dx = t.clientX - jx, dy = t.clientY - jy, d = Math.hypot(dx, dy);
+      if (d > 36) { dx = dx / d * 36; dy = dy / d * 36; }
+      knob.style.transform = `translate(${dx}px,${dy}px)`;
+      ix = dx / 36; iy = dy / 36;
+    }
+  }, { passive: false });
+  const endJ = e => { for (const t of e.changedTouches) if (t.identifier === joyId) { joyId = null; ix = iy = 0; knob.style.transform = 'translate(0,0)'; } };
+  window.addEventListener('touchend', endJ);
+  window.addEventListener('touchcancel', endJ);
+
+  const btnFire = document.getElementById('btn-fire');
+  btnFire.addEventListener('touchstart', e => { e.preventDefault(); firing = true; }, { passive: false });
+  btnFire.addEventListener('touchend', () => firing = false);
+  btnFire.addEventListener('mousedown', () => firing = true);
+  window.addEventListener('mouseup', () => firing = false);
+
+  function triggerFlare() {
+    if (!playing || dying || gameOver || flares <= 0) return;
+    flares--;
+    SkySound.flare();
+    SkyFX.flash('rgba(255,215,110,0.42)');
+    for (let i = 0; i < 8; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfff4a8 }));
+      mesh.position.set(player.position.x + side * 2.8, player.position.y - 0.6, player.position.z - 1.5);
+      scene.add(mesh);
+      flareObjs.push({ mesh, vx: side * (22 + Math.random() * 16), vy: -3 - Math.random() * 7, vz: -18 - Math.random() * 10, life: 2.3 });
+    }
+    missiles.forEach((m, idx) => {
+      m.diverted = true;
+      m.targetFlare = flareObjs[flareObjs.length - 1 - (idx % Math.min(8, flareObjs.length))];
+    });
+    updateHud();
+  }
+  document.getElementById('btn-flare').addEventListener('click', triggerFlare);
+  document.getElementById('btn-flare').addEventListener('touchstart', e => { e.preventDefault(); triggerFlare(); }, { passive: false });
+
+  function triggerRoll() {
+    if (!playing || dying || gameOver || rollCd > 0) return;
+    rollTimer = 0.55; rollCd = 1.6;
+    rollDir = ix < -0.1 ? -1 : (ix > 0.1 ? 1 : (Math.random() < 0.5 ? -1 : 1));
+    SkySound.roll();
+    document.getElementById('btn-roll').classList.add('cd');
+  }
+  document.getElementById('btn-roll').addEventListener('click', triggerRoll);
+  document.getElementById('btn-roll').addEventListener('touchstart', e => { e.preventDefault(); triggerRoll(); }, { passive: false });
+
+  window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.code === 'KeyF') triggerFlare();
+    if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') triggerRoll();
+    if (e.code === 'KeyM') document.getElementById('btn-sfx').textContent = `SFX: ${SkySound.toggle() ? 'ON' : 'OFF'}`;
+  });
+  window.addEventListener('keyup', e => keys[e.code] = false);
+
+  document.getElementById('btn-gfx').addEventListener('click', e => {
+    gfxIdx = (gfxIdx + 1) % GFX_MODES.length;
+    const mode = GFX_MODES[gfxIdx];
+    e.target.textContent = `GFX: ${mode}`;
+    renderer.setPixelRatio(mode === 'RINGAN' ? 0.85 : mode === 'NORMAL' ? Math.min(devicePixelRatio || 1, 1.35) : Math.min(devicePixelRatio || 1, 2));
+  });
+  document.getElementById('btn-sfx').addEventListener('click', e => {
+    e.target.textContent = `SFX: ${SkySound.toggle() ? 'ON' : 'OFF'}`;
+  });
+
+  function spawnEnemy() {
+    const zSpawn = worldZ - 260;
+    const mesh = SkyWorld.buildJet(0x885555, 0xc0392b, false);
+    mesh.rotation.y = Math.PI;
+    mesh.position.set(SkyWorld.riverCenter(zSpawn) + (Math.random() - 0.5) * 26, -4 + Math.random() * 20, zSpawn);
+    scene.add(mesh);
+    enemies.push({ mesh, hp: 2, fireCd: 1.4 + Math.random() * 1.2, phase: Math.random() * 6 });
+  }
+
+  function shootPlayer() {
+    SkySound.shoot();
+    for (const s of [-1.45, 1.45]) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 3.8), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
+      m.position.set(player.position.x + s, player.position.y, player.position.z - 2.6);
+      scene.add(m);
+      bullets.push({ mesh: m, life: 1.8 });
+    }
+  }
+
+  function triggerPlayerDeath(nowSec) {
+    if (gameOver) return;
+    armor = 0;
+    updateHud();
+    SkySound.boom();
+    SkyFX.flash('rgba(255,90,40,0.62)');
+    SkyFX.explode(player.position, nowSec, true);
+    shake = 2.4;
+    showGameOver();
+  }
+
+  let lastT = performance.now(), fAcc = 0, fCnt = 0;
+  const BASE_SPEED = 88, tmpNoz = new THREE.Vector3();
+
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const dt = Math.min((now - lastT) / 1000, 0.05);
+    const nowSec = now / 1000;
+    lastT = now;
+
+    fAcc += dt; fCnt++;
+    if (fAcc >= 0.5) { document.getElementById('fps-val').textContent = Math.round(fCnt / fAcc); fAcc = 0; fCnt = 0; }
+
+    let mx = ix, my = iy;
+    if (keys['KeyA'] || keys['ArrowLeft']) mx = -1;
+    if (keys['KeyD'] || keys['ArrowRight']) mx = 1;
+    if (keys['KeyW'] || keys['ArrowUp']) my = -1;
+    if (keys['KeyS'] || keys['ArrowDown']) my = 1;
+
+    const speedFactor = 1.0 + Math.max(0, my) * 0.35 + Math.abs(mx) * 0.08 + (rollTimer > 0 ? 0.18 : 0);
+    const speed = gameOver ? 0 : BASE_SPEED * speedFactor;
+    document.getElementById('spd-val').textContent = gameOver ? 0 : Math.round(824 * speedFactor);
+    SkySound.updateEngine(speedFactor, playing && !gameOver);
+
+    worldZ -= speed * dt;
+    SkyWorld.update(scene, camera, worldZ, dt, gameOver ? 0.15 : 1.45 * speedFactor);
+
+    for (let i = flareObjs.length - 1; i >= 0; i--) {
+      const f = flareObjs[i]; f.life -= dt;
+      f.mesh.position.x += f.vx * dt; f.mesh.position.y += f.vy * dt; f.mesh.position.z += (f.vz - speed) * dt;
+      SkyFX.emit(f.mesh.position.x, f.mesh.position.y, f.mesh.position.z, (Math.random()-0.5)*4, (Math.random()-0.5)*4, 0, 0.65, 135, 0xffe066, nowSec);
+      if (f.life <= 0) { scene.remove(f.mesh); flareObjs.splice(i, 1); }
+    }
+
+    if (playing && !gameOver) {
+      if (rollCd > 0) { rollCd = Math.max(0, rollCd - dt); if (rollCd === 0) document.getElementById('btn-roll').classList.remove('cd'); }
+      if (rollTimer > 0) {
+        rollTimer = Math.max(0, rollTimer - dt);
+        offsetX = THREE.MathUtils.clamp(offsetX + rollDir * 34 * dt, -18, 18);
+      } else {
+        offsetX = THREE.MathUtils.clamp(offsetX + mx * 28 * dt, -18, 18);
+      }
+      offsetY = THREE.MathUtils.clamp(offsetY - my * 20 * dt, -14, 24);
+
+      fireCd -= dt;
+      if ((firing || keys['Space']) && fireCd <= 0) { shootPlayer(); fireCd = 0.13; }
+      if (flares < 5) { flareTimer += dt; if (flareTimer >= 5.0) { flareTimer = 0; flares++; updateHud(); } }
+      spawnCd -= dt;
+      if (spawnCd <= 0) { spawnEnemy(); spawnCd = Math.max(1.1, 2.6 - wave * 0.18); }
+
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i]; b.life -= dt; b.mesh.position.z -= (speed + 190) * dt;
+        let hit = false;
+        for (let j = enemies.length - 1; j >= 0; j--) {
+          const en = enemies[j];
+          if (b.mesh.position.distanceTo(en.mesh.position) < 5.0) {
+            en.hp--; hit = true;
+            if (en.hp <= 0) {
+              SkySound.boom(); shake = 1.0; SkyFX.explode(en.mesh.position, nowSec, false);
+              scene.remove(en.mesh); enemies.splice(j, 1); score += 100;
+              const nw = 1 + Math.floor(score / 600);
+              if (nw > wave) { wave = nw; armor = Math.min(100, armor + 15); }
+              updateHud();
+            }
+            break;
+          }
+        }
+        if (hit || b.life <= 0) { scene.remove(b.mesh); bullets.splice(i, 1); }
+      }
+
+      let locked = false;
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const en = enemies[i]; en.phase += dt * 1.5;
+        en.mesh.position.z += (speed * 0.48 - speed) * dt;
+        en.mesh.position.x = SkyWorld.riverCenter(en.mesh.position.z) + Math.sin(en.phase) * 14;
+        if (Math.abs(en.mesh.position.x - player.position.x) < 8 && Math.abs(en.mesh.position.y - player.position.y) < 8 && en.mesh.position.z < player.position.z) locked = true;
+        en.fireCd -= dt;
+        if (en.fireCd <= 0 && en.mesh.position.z < player.position.z - 40) {
+          en.fireCd = Math.max(2.0, 3.2 - wave * 0.1);
+          const m = new THREE.Mesh(new THREE.SphereGeometry(0.45, 6, 6), new THREE.MeshBasicMaterial({ color: 0xff3b3b }));
+          m.position.copy(en.mesh.position); scene.add(m);
+          missiles.push({ mesh: m, diverted: false, targetFlare: null, life: 5.0 });
+        }
+        if (en.mesh.position.z > worldZ + 30) { scene.remove(en.mesh); enemies.splice(i, 1); }
+      }
+      reticle.classList.toggle('locked', locked);
+
+      let incoming = false;
+      for (let i = missiles.length - 1; i >= 0; i--) {
+        const ms = missiles[i]; ms.life -= dt;
+        if (Math.random() < 0.75) SkyFX.emit(ms.mesh.position.x, ms.mesh.position.y, ms.mesh.position.z, 0, 0, 0, 0.45, 52, 0xe8d8c8, nowSec);
+        if (!ms.diverted) {
+          incoming = true;
+          const dir = player.position.clone().sub(ms.mesh.position).normalize();
+          ms.mesh.position.addScaledVector(dir, (speed + 28) * dt);
+        } else if (ms.targetFlare && ms.targetFlare.mesh.parent) {
+          const dir = ms.targetFlare.mesh.position.clone().sub(ms.mesh.position).normalize();
+          ms.mesh.position.addScaledVector(dir, (speed + 38) * dt);
+          if (ms.mesh.position.distanceTo(ms.targetFlare.mesh.position) < 4.0) {
+            SkySound.boom(); SkyFX.explode(ms.mesh.position, nowSec, false);
+            scene.remove(ms.mesh); missiles.splice(i, 1); continue;
+          }
+        } else { ms.mesh.position.y -= 22 * dt; ms.mesh.position.z += 25 * dt; }
+
+        if (!ms.diverted && rollTimer <= 0 && ms.mesh.position.distanceTo(player.position) < 2.8) {
+          armor = Math.max(0, armor - 25);
+          SkySound.boom(); shake = 1.4;
+          SkyFX.explode(player.position, nowSec, false);
+          scene.remove(ms.mesh); missiles.splice(i, 1);
+          updateHud();
+          if (armor <= 0) {
+            triggerPlayerDeath(nowSec);
+            break;
+          }
+          continue;
+        }
+        if (ms.life <= 0 || ms.mesh.position.z > worldZ + 32) { scene.remove(ms.mesh); missiles.splice(i, 1); }
+      }
+      warnBanner.style.display = incoming ? 'block' : 'none';
+      if (incoming) { beepCd -= dt; if (beepCd <= 0) { SkySound.beep(); beepCd = 0.28; } }
+    } else {
+      reticle.classList.remove('locked');
+      warnBanner.style.display = 'none';
+    }
+
+    const rcNow = SkyWorld.riverCenter(worldZ), slope = SkyWorld.riverSlope(worldZ), yawCurve = -Math.atan(slope);
+    player.position.set(rcNow + offsetX, offsetY, worldZ);
+    player.rotation.y = yawCurve;
+    if (!gameOver) {
+      if (rollTimer > 0) player.rotation.z = -rollDir * (1 - rollTimer / 0.55) * Math.PI * 2;
+      else player.rotation.z = THREE.MathUtils.lerp(player.rotation.z, -mx * 0.65 - slope * 0.9, dt * 8);
+      player.rotation.x = THREE.MathUtils.lerp(player.rotation.x, my * 0.25, dt * 8);
+    }
+
+    const targetFov = 60 + (speedFactor - 1.0) * 20;
+    if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, dt * 6); camera.updateProjectionMatrix(); }
+
+    if (player.visible && !gameOver) {
+      for (const s of [-0.38, 0.38]) {
+        tmpNoz.set(s, -0.02, 3.15).applyMatrix4(player.matrixWorld);
+        SkyFX.emit(tmpNoz.x, tmpNoz.y, tmpNoz.z, (Math.random()-0.5)*1.8, (Math.random()-0.5)*1.8, 22+Math.random()*10, 0.22, 60, 0xffa640, nowSec);
+      }
+    }
+    SkyFX.flush();
+
+    shake = Math.max(0, shake - dt * 3.0);
+    const tShake = shake + (gameOver ? 0 : (speedFactor - 1.0) * 0.14);
+    const sx = (Math.random() - 0.5) * tShake * 0.9, sy = (Math.random() - 0.5) * tShake * 0.9;
+    camera.position.lerp(new THREE.Vector3(rcNow + offsetX * 0.65 - Math.sin(yawCurve) * 12 + sx, offsetY + 4.8 + sy, worldZ + Math.cos(yawCurve) * 12), dt * 7);
+    const lookZ = worldZ - 48;
+    camera.lookAt(SkyWorld.riverCenter(lookZ) + offsetX * 0.35, offsetY - 1.5, lookZ);
+
+    player.children.forEach(c => { if (c.name === 'burner') c.scale.set(1, (0.85 + Math.random() * 0.5) * speedFactor, 1); });
+    renderer.render(scene, camera);
+    SkyFX.update(nowSec, dt, gameOver ? 0 : speedFactor - 1.0);
+  }
+  requestAnimationFrame(loop);
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    SkyFX.resize();
+  });
+})();
